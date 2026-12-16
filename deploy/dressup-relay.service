@@ -1,0 +1,64 @@
+# Servicio systemd del relay. systemd lo arranca al encender el servidor y lo reinicia si se cae.
+[Unit]
+Description=DressUpWFriends relay (SignalR)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=dressup
+Group=dressup
+WorkingDirectory=/opt/dressup-relay
+ExecStart=/opt/dressup-relay/DressUpWFriends.Relay
+# Solo escucha en localhost: desde internet se entra únicamente a través de Caddy (HTTPS).
+Environment=ASPNETCORE_URLS=http://127.0.0.1:5080
+Environment=ASPNETCORE_ENVIRONMENT=Production
+# ASP.NET usa por defecto el "Server GC", que reserva mucha memoria por núcleo. En un servidor pequeño
+# conviene el GC de estación de trabajo. (.NET también respeta solo el límite MemoryMax de abajo.)
+Environment=DOTNET_gcServer=0
+# El relay no escribe archivos: sin esto .NET intenta crear cachés en el home (que no existe).
+Environment=DOTNET_CLI_TELEMETRY_OPTOUT=1
+Environment=DOTNET_NOLOGO=1
+Restart=always
+RestartSec=5
+
+# Límite de memoria: si el relay se pasa, systemd lo reinicia en vez de dejar sin RAM al resto del servidor.
+MemoryMax=300M
+TasksMax=256
+
+# --- Aislamiento: si alguien encontrara una falla en el relay, no podría hacer casi nada más. ---
+# Sin privilegios ni capacidades especiales de Linux.
+NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+# Sistema de archivos de solo lectura, sin acceso a /home ni a dispositivos.
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+UMask=0077
+# Sin tocar el kernel, el reloj, el nombre del equipo ni los logs del kernel.
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+ProcSubset=pid
+# Solo puede usar red IPv4/IPv6 (y sockets locales que .NET necesita internamente).
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RemoveIPC=true
+# Solo las llamadas al sistema normales de un servicio.
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+# (@resources no se bloquea: .NET lo usa al arrancar para ajustar hilos y memoria.)
+SystemCallFilter=~@privileged
+# Nota: MemoryDenyWriteExecute no se usa porque el JIT de .NET necesita generar código en memoria.
+
+[Install]
+WantedBy=multi-user.target

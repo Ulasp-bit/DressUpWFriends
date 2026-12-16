@@ -1,0 +1,28 @@
+# Caddy recibe el tráfico HTTPS de internet y lo pasa al relay en localhost.
+# Con solo poner el nombre del dominio, Caddy saca y renueva el certificado de Let's Encrypt solo.
+# Para servir otro sitio en el mismo servidor, agrega otro bloque con su dominio.
+
+{
+	# Sin API de administración: ningún programa del servidor puede reconfigurar Caddy.
+	# (Para aplicar cambios a este archivo usa `systemctl restart caddy`, no `reload`.)
+	admin off
+
+	# Sin logs de acceso (Caddy no los activa por defecto) y solo errores en el log del sistema.
+	log {
+		level ERROR
+	}
+
+	# Solo HTTP/1.1 y HTTP/2: el firewall no abre UDP 443, así que no anunciamos HTTP/3.
+	servers {
+		protocols h1 h2
+	}
+}
+
+dressup.ulaslab.duckdns.org {
+	encode zstd gzip
+	# No anunciar qué software corre detrás.
+	header -Server
+	header -Via
+	# reverse_proxy también maneja WebSockets (lo que usa SignalR) sin configuración extra.
+	reverse_proxy 127.0.0.1:5080
+}

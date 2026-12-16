@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/Relay.Tests/">
+    <Project Path="Relay.Tests/DressUpWFriends.Relay.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Relay/">
+    <Project Path="Relay/DressUpWFriends.Relay.csproj" />
+  </Folder>
+  <Folder Name="/Shared/">
+    <Project Path="Shared/DressUpWFriends.Shared.csproj" />
+  </Folder>
+</Solution>
