@@ -1,0 +1,6 @@
+# Normaliza finales de línea en el repo.
+* text=auto
+
+# Archivos que se usan en Linux: siempre LF, aunque se saquen en Windows.
+deploy/** text eol=lf
+*.sh text eol=lf
