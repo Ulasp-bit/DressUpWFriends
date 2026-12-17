@@ -88,7 +88,7 @@ public sealed partial class MainWindow
 
         // El último mensaje, con su icono, centrado en la fila; se desvanece a los pocos segundos.
         if (lastResult is { Shown: null } fresh) lastResult = fresh with { Shown = DateTime.UtcNow };
-        if (lastResult is { } r && UiText.MessageAlpha(r.Shown, DateTime.UtcNow) is var alpha and > 0)
+        if (lastResult is { } r && UiText.MessageAlpha(r.Shown, DateTime.UtcNow, config.MessageSeconds) is var alpha and > 0)
         {
             var color = Theme.WithAlpha(r.IsError ? Red : Green, alpha);
             var textY = rowY + (h - ImGui.GetTextLineHeight()) / 2;

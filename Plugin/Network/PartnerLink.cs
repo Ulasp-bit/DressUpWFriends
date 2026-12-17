@@ -251,7 +251,7 @@ public sealed class PartnerLink : IDisposable
             {
                 // La pareja se fue o se cortó: quitar el reflejo y cerrar la conexión con el relay.
                 // Si llevas cosas suyas, primero se ofrece guardar el look.
-                var offer = HasSomethingToSave;
+                var offer = config.AskToSaveOnEnd && HasSomethingToSave;
                 EndPartner(keepPartnerMods: offer);
                 OfferSave = offer;
                 var ended = session;
@@ -564,6 +564,9 @@ public sealed class PartnerLink : IDisposable
     public bool OfferSave { get; private set; }
 
     /// <summary>¿Hay algo que guardar? (cambios tuyos o mods que te mandó tu pareja.)</summary>
+    /// <summary>Si al terminar la sesión se pregunta por guardar el look (ajuste).</summary>
+    public bool AskToSaveOnEnd => config.AskToSaveOnEnd;
+
     public bool HasSomethingToSave => dresser.HasChanges || temporaryMods.HasAny;
 
     /// <summary>Borra los mods que te mandó tu pareja y no guardaste.</summary>

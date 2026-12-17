@@ -1,5 +1,6 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Utility;
 using Dalamud.Interface.Windowing;
 using DressUpWFriends.Plugin.Mods;
 using DressUpWFriends.Plugin.Network;
@@ -7,21 +8,26 @@ using DressUpWFriends.Plugin.Network;
 namespace DressUpWFriends.Plugin.Windows;
 
 /// <summary>
-/// Ventana de ajustes: la carpeta de Penumbra donde quedan los mods que te mandan y el relay.
-/// Usa el mismo tema violeta que la ventana principal.
+/// Ventana de ajustes: tema de colores, comportamiento de la sesión, carpeta de Penumbra y relay.
+/// Usa el mismo tema que la ventana principal.
 /// </summary>
 public sealed class SettingsWindow : Window
 {
     private readonly PartnerLink link;
+    private readonly Configuration config;
+    private readonly Action save;
     private string? folderEdit;
     private string? relayEdit;
     private (int Colors, int Vars) themePushed;
 
-    public SettingsWindow(PartnerLink link) : base("DressUpWFriends settings###DressUpWFriendsSettings")
+    public SettingsWindow(PartnerLink link, Configuration config, Action save)
+        : base("DressUpWFriends settings###DressUpWFriendsSettings")
     {
         this.link = link;
-        SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(480, 300), MaximumSize = new Vector2(1000, 900) };
-        Size = new Vector2(540, 340);
+        this.config = config;
+        this.save = save;
+        SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(520, 420), MaximumSize = new Vector2(1100, 1200) };
+        Size = new Vector2(600, 640);
         SizeCondition = ImGuiCond.FirstUseEver;
     }
 
@@ -40,6 +46,10 @@ public sealed class SettingsWindow : Window
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(8, 5));
         try
         {
+            DrawThemes();
+            ImGui.Spacing();
+            DrawSession();
+            ImGui.Spacing();
             DrawFolder();
             ImGui.Spacing();
             DrawRelay();
@@ -49,6 +59,93 @@ public sealed class SettingsWindow : Window
             ImGui.PopStyleVar(2);
         }
     }
+
+    // ---------------------------------------------------------------- Tema
+
+    private void DrawThemes()
+    {
+        Theme.Heading("Color theme");
+        var scale = ImGuiHelpers.GlobalScale;
+        var cardSize = new Vector2(170 * scale, 58 * scale);
+        var perRow = Math.Max(1, (int)((ImGui.GetContentRegionAvail().X + ImGui.GetStyle().ItemSpacing.X) / (cardSize.X + ImGui.GetStyle().ItemSpacing.X)));
+        for (var i = 0; i < ThemePresets.All.Count; i++)
+        {
+            if (i % perRow != 0) ImGui.SameLine();
+            if (ThemeCard(ThemePresets.All[i], cardSize))
+            {
+                Theme.Current = ThemePresets.All[i];
+                config.ThemeName = Theme.Current.Name;
+                save();
+            }
+        }
+    }
+
+    /// <summary>Tarjeta de un tema: su fondo, su nombre y tres muestras de color; la elegida lleva borde de acento.</summary>
+    private static bool ThemeCard(ThemePalette palette, Vector2 size)
+    {
+        var selected = Theme.Current == palette;
+        var min = ImGui.GetCursorScreenPos();
+        var clicked = ImGui.InvisibleButton($"##theme{palette.Name}", size);
+        var hovered = ImGui.IsItemHovered();
+        var max = min + size;
+        var draw = ImGui.GetWindowDrawList();
+        var scale = ImGuiHelpers.GlobalScale;
+        var rounding = 6 * scale;
+
+        draw.AddRectFilled(min, max, ImGui.GetColorU32(hovered ? palette.PanelHover : palette.Background), rounding);
+        draw.AddRect(min, max, ImGui.GetColorU32(selected ? palette.Accent : palette.Border), rounding, ImDrawFlags.None,
+            (selected ? 2.5f : 1f) * scale);
+        draw.AddText(min + new Vector2(10, 8) * scale, ImGui.GetColorU32(palette.Text), palette.Name);
+
+        // Muestras: acento, acento claro y panel.
+        var dot = 14 * scale;
+        var y = max.Y - dot - 9 * scale;
+        var x = min.X + 10 * scale;
+        foreach (var color in new[] { palette.Accent, palette.AccentLight, palette.PanelActive, palette.Text })
+        {
+            draw.AddRectFilled(new Vector2(x, y), new Vector2(x + dot, y + dot), ImGui.GetColorU32(color), 3 * scale);
+            x += dot + 5 * scale;
+        }
+        if (selected)
+            draw.AddText(new Vector2(max.X - ImGui.CalcTextSize("In use").X - 10 * scale, y), ImGui.GetColorU32(palette.AccentLight), "In use");
+        return clicked;
+    }
+
+    // ---------------------------------------------------------------- Sesión
+
+    private void DrawSession()
+    {
+        Theme.Heading("Session");
+
+        var openOnJoin = config.OpenOnPartnerJoin;
+        if (ImGui.Checkbox("Open the window when your partner connects", ref openOnJoin))
+        {
+            config.OpenOnPartnerJoin = openOnJoin;
+            save();
+        }
+
+        var ask = config.AskToSaveOnEnd;
+        if (ImGui.Checkbox("Offer to save the look when the session ends", ref ask))
+        {
+            config.AskToSaveOnEnd = ask;
+            save();
+        }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("If this is off, mods your partner sent are removed when the session ends,\nunless you saved the look before.");
+
+        var seconds = (float)config.MessageSeconds;
+        ImGui.SetNextItemWidth(220 * ImGuiHelpers.GlobalScale);
+        if (ImGui.SliderFloat("How long messages stay##messageSeconds", ref seconds, 2f, 20f, "%.0f s"))
+        {
+            config.MessageSeconds = Math.Round(seconds);
+        }
+        if (ImGui.IsItemDeactivatedAfterEdit()) save();
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("The message at the bottom of the window (for example \"Saved\").");
+
+        Wrapped(Theme.TextSoft, "What your partner can change on you is on the Partner page; it is remembered for every session.");
+    }
+
+    // ---------------------------------------------------------------- Carpeta de Penumbra
 
     private void DrawFolder()
     {
@@ -68,6 +165,8 @@ public sealed class SettingsWindow : Window
         if (ImGui.Button("Default##folderDefault")) link.PenumbraFolder = folderEdit = PenumbraFolder.Default;
         Wrapped(Theme.TextSoft, "Only new mods go to the new folder; mods already received stay where they are.");
     }
+
+    // ---------------------------------------------------------------- Relay
 
     private void DrawRelay()
     {

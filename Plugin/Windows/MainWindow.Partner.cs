@@ -168,7 +168,7 @@ public sealed partial class MainWindow
     }
     private void LeaveSession()
     {
-        if (link.HasSomethingToSave) AskToSave(SaveMode.Leaving);
+        if (link.AskToSaveOnEnd && link.HasSomethingToSave) AskToSave(SaveMode.Leaving);
         else link.Leave();
     }
 

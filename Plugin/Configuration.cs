@@ -17,6 +17,18 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Carpeta de la lista de Penumbra para los mods que te mandan (se puede cambiar en los ajustes).</summary>
     public string PenumbraFolder { get; set; } = Mods.PenumbraFolder.Default;
 
+    /// <summary>Tema de colores de las ventanas (nombre de ThemePresets).</summary>
+    public string ThemeName { get; set; } = Windows.ThemePresets.Default.Name;
+
+    /// <summary>Abrir la ventana sola cuando tu pareja se conecta.</summary>
+    public bool OpenOnPartnerJoin { get; set; } = true;
+
+    /// <summary>Cuántos segundos se ve el mensaje de abajo antes de desaparecer.</summary>
+    public double MessageSeconds { get; set; } = Windows.UiText.DefaultMessageSeconds;
+
+    /// <summary>Al terminar la sesión, preguntar si guardar el look (si no, se descarta lo de la pareja).</summary>
+    public bool AskToSaveOnEnd { get; set; } = true;
+
     /// <summary>Qué le dejas cambiarte a tu pareja.</summary>
     public Permissions AllowPartner { get; set; } = Permissions.All;
 

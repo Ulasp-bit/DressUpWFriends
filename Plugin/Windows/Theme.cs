@@ -10,36 +10,42 @@ namespace DressUpWFriends.Plugin.Windows;
 /// </summary>
 public static class Theme
 {
-    // Colores tomados del esquema "Morado Cyberpunk" de la terminal del usuario.
-    public static readonly Vector4 Background = Hex(0x0D0511);   // background
-    public static readonly Vector4 Panel = Hex(0x1A0F24);        // black
-    public static readonly Vector4 PanelHover = Hex(0x2A1A3D);
-    public static readonly Vector4 PanelActive = Hex(0x5A189A);  // selectionBackground
-    public static readonly Vector4 Border = Hex(0x3B2A52);       // brightBlack
-    public static readonly Vector4 Violet = Hex(0x9D4EDD);       // purple / cursor
-    public static readonly Vector4 VioletHover = Hex(0xB06BE6);
-    public static readonly Vector4 VioletActive = Hex(0x7B2FBF);
-    public static readonly Vector4 Lilac = Hex(0xC77DFF);        // brightPurple
-    public static readonly Vector4 Text = Hex(0xE0AAFF);         // foreground
-    public static readonly Vector4 TextSoft = Hex(0x9A86B3);     // entre white y brightBlack
-    public static readonly Vector4 Good = Hex(0x63C599);         // green
-    public static readonly Vector4 Warn = Hex(0xE0AF68);         // yellow
-    public static readonly Vector4 Bad = Hex(0xF7768E);          // brightRed
+    /// <summary>El tema elegido en los ajustes (por defecto, "Morado Cyberpunk" de la terminal del usuario).</summary>
+    public static ThemePalette Current { get; set; } = ThemePresets.Default;
+
+    // Los nombres de siempre (Violet, Lilac...) apuntan al color de acento del tema actual.
+    public static Vector4 Background => Current.Background;
+    public static Vector4 Panel => Current.Panel;
+    public static Vector4 PanelHover => Current.PanelHover;
+    public static Vector4 PanelActive => Current.PanelActive;
+    public static Vector4 Border => Current.Border;
+    public static Vector4 Violet => Current.Accent;
+    public static Vector4 VioletHover => Current.AccentHover;
+    public static Vector4 VioletActive => Current.AccentActive;
+    public static Vector4 Lilac => Current.AccentLight;
+    public static Vector4 Text => Current.Text;
+    public static Vector4 TextSoft => Current.TextSoft;
+    public static Vector4 OnAccent => Current.OnAccent;
+    // Colores de estado: iguales en todos los temas, para que siempre signifiquen lo mismo.
+    public static readonly Vector4 Good = Hex(0x63C599);
+    public static readonly Vector4 Warn = Hex(0xE0AF68);
+    public static readonly Vector4 Bad = Hex(0xF7768E);
 
     public static Vector4 Hex(uint rgb, float alpha = 1f) =>
         new(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, alpha);
 
     public static Vector4 WithAlpha(Vector4 color, float alpha) => color with { W = color.W * alpha };
 
-    private static readonly (ImGuiCol Col, Vector4 Color)[] Colors =
+    /// <summary>Los colores de ImGui que cambia el tema (se arman con el tema actual).</summary>
+    private static (ImGuiCol Col, Vector4 Color)[] Colors() =>
     [
-        (ImGuiCol.WindowBg, Background), (ImGuiCol.ChildBg, Hex(0x140A1B)), (ImGuiCol.PopupBg, Panel),
+        (ImGuiCol.WindowBg, Background), (ImGuiCol.ChildBg, Current.ChildBg), (ImGuiCol.PopupBg, Panel),
         (ImGuiCol.Border, Border), (ImGuiCol.Separator, Border),
         (ImGuiCol.Text, Text), (ImGuiCol.TextDisabled, TextSoft),
         (ImGuiCol.TitleBg, Background), (ImGuiCol.TitleBgActive, Panel), (ImGuiCol.TitleBgCollapsed, Background),
         (ImGuiCol.FrameBg, Panel), (ImGuiCol.FrameBgHovered, PanelHover), (ImGuiCol.FrameBgActive, PanelActive),
         (ImGuiCol.Button, Panel), (ImGuiCol.ButtonHovered, PanelHover), (ImGuiCol.ButtonActive, PanelActive),
-        (ImGuiCol.Header, Hex(0x2E1650)), (ImGuiCol.HeaderHovered, Hex(0x3D1D6B)), (ImGuiCol.HeaderActive, PanelActive),
+        (ImGuiCol.Header, Current.Header), (ImGuiCol.HeaderHovered, Current.HeaderHover), (ImGuiCol.HeaderActive, PanelActive),
         (ImGuiCol.Tab, Panel), (ImGuiCol.TabHovered, PanelHover), (ImGuiCol.TabActive, PanelActive),
         (ImGuiCol.CheckMark, Violet), (ImGuiCol.SliderGrab, Violet), (ImGuiCol.SliderGrabActive, VioletHover),
         (ImGuiCol.ScrollbarGrab, Border), (ImGuiCol.ScrollbarGrabHovered, PanelActive), (ImGuiCol.ScrollbarBg, Background),
@@ -47,7 +53,6 @@ public static class Theme
         (ImGuiCol.ResizeGrip, Border), (ImGuiCol.ResizeGripHovered, Violet), (ImGuiCol.ResizeGripActive, VioletActive),
         (ImGuiCol.ModalWindowDimBg, Hex(0x000000, 0.55f)),
     ];
-
     private static readonly (ImGuiStyleVar Var, float Value)[] Roundings =
     [
         (ImGuiStyleVar.WindowRounding, 8), (ImGuiStyleVar.ChildRounding, 6), (ImGuiStyleVar.PopupRounding, 6),
@@ -58,11 +63,12 @@ public static class Theme
     /// <summary>Pone la paleta (antes de abrir la ventana). Devuelve cuántos colores/estilos quitar después.</summary>
     public static (int Colors, int Vars) Push()
     {
-        foreach (var (col, color) in Colors) ImGui.PushStyleColor(col, color);
+        var colors = Colors();
+        foreach (var (col, color) in colors) ImGui.PushStyleColor(col, color);
         foreach (var (var, value) in Roundings) ImGui.PushStyleVar(var, value);
         // Margen alrededor de la ventana (tiene que ponerse antes de abrirla para que cuente).
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(16, 8));
-        return (Colors.Length, Roundings.Length + 1);
+        return (colors.Length, Roundings.Length + 1);
     }
 
     public static void Pop((int Colors, int Vars) pushed)
@@ -122,7 +128,7 @@ public static class Theme
         ImGui.PushStyleColor(ImGuiCol.Button, Violet);
         ImGui.PushStyleColor(ImGuiCol.ButtonHovered, VioletHover);
         ImGui.PushStyleColor(ImGuiCol.ButtonActive, VioletActive);
-        ImGui.PushStyleColor(ImGuiCol.Text, Hex(0x150F22));
+        ImGui.PushStyleColor(ImGuiCol.Text, OnAccent);
         var clicked = ImGui.Button(label, size);
         ImGui.PopStyleColor(4);
         return clicked;
@@ -141,7 +147,7 @@ public static class Theme
             var on = isSecond == second;
             ImGui.PushStyleColor(ImGuiCol.Button, on ? Violet : Panel);
             ImGui.PushStyleColor(ImGuiCol.ButtonHovered, on ? VioletHover : PanelHover);
-            ImGui.PushStyleColor(ImGuiCol.Text, on ? Hex(0x150F22) : TextSoft);
+            ImGui.PushStyleColor(ImGuiCol.Text, on ? OnAccent : TextSoft);
             if (ImGui.Button(isSecond ? secondLabel : firstLabel)) second = isSecond;
             ImGui.PopStyleColor(3);
             if (!isSecond) ImGui.SameLine();

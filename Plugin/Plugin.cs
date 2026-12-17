@@ -39,6 +39,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly Configuration config;
     private readonly PartnerLink link;
     private readonly SettingsWindow settingsWindow;
+    private bool wasReady;
     private readonly TemporaryMods temporaryMods;
 
     // Se llena en segundo plano; "volatile" para que el hilo de la UI vea el valor nuevo en cuanto esté listo.
@@ -77,9 +78,10 @@ public sealed class Plugin : IDalamudPlugin
         });
 
         mainWindow = new MainWindow(CheckDependencies, glamourer, penumbra, customizePlus, dresser, link, new RemoteDresser(link, customizePlus), () => catalogs, () => modCatalog, ReloadMods, LocalPlayerIndex,
-            idx => Objects[idx]?.Address ?? 0, new LookSaver(glamourer, penumbra, dresser, temporaryMods), Log, Textures, ToggleSettings);
+            idx => Objects[idx]?.Address ?? 0, new LookSaver(glamourer, penumbra, dresser, temporaryMods), Log, Textures, ToggleSettings, config);
         windows.AddWindow(mainWindow);
-        settingsWindow = new SettingsWindow(link);
+        Theme.Current = ThemePresets.Get(config.ThemeName);
+        settingsWindow = new SettingsWindow(link, config, () => PluginInterface.SavePluginConfig(config));
         windows.AddWindow(settingsWindow);
 
         PluginInterface.UiBuilder.Draw += windows.Draw;
@@ -135,6 +137,10 @@ public sealed class Plugin : IDalamudPlugin
         catch (Exception e) { Log.Warning(e, "Partner session error."); }
         // Tu pareja se fue y llevas cosas suyas: la ventana se abre para ofrecer guardar el look.
         if (link.OfferSave && !mainWindow.IsOpen) mainWindow.IsOpen = true;
+        // Abrir la ventana cuando tu pareja se conecta (ajuste).
+        var ready = link.Ready;
+        if (ready && !wasReady && config.OpenOnPartnerJoin) mainWindow.IsOpen = true;
+        wasReady = ready;
     }
 
     /// <summary>Tu personaje (solo en tu PC: el nombre nunca se manda, solo una etiqueta cifrada de la sesión).</summary>

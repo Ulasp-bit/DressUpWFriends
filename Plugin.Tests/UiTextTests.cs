@@ -26,6 +26,17 @@ public class UiTextTests
     }
 
     [Fact]
+    public void Message_time_can_be_changed()
+    {
+        var t = new DateTime(2026, 1, 1);
+        Assert.Equal(1f, UiText.MessageAlpha(t, t.AddSeconds(7.9), seconds: 10));
+        Assert.Equal(0.5f, UiText.MessageAlpha(t, t.AddSeconds(9), seconds: 10), 3);
+        Assert.Equal(0f, UiText.MessageAlpha(t, t.AddSeconds(10), seconds: 10));
+        // Muy corto: al menos 1 s completo antes de desvanecerse.
+        Assert.Equal(1f, UiText.MessageAlpha(t, t.AddSeconds(0.9), seconds: 1));
+    }
+
+    [Fact]
     public void Message_not_shown_yet_stays_fully_visible() =>
         Assert.Equal(1f, UiText.MessageAlpha(null, new DateTime(2026, 1, 1)));
 
