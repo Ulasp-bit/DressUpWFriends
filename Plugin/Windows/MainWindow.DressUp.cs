@@ -31,7 +31,7 @@ public sealed partial class MainWindow
         }
 
         var conflicts = Timed("conflicts", () => ModConflictsNow(index));
-        var footer = ImGui.GetFrameHeightWithSpacing() + ConflictBoxSpace(conflicts.Count);
+        var footer = BarHeight + ImGui.GetStyle().ItemSpacing.Y + ConflictBoxSpace(conflicts.Count);
         if (page == Page.Glamour)
         {
             // Glamour: la lista de espacios con iconos a la izquierda y el editor del espacio a la derecha.
@@ -44,7 +44,7 @@ public sealed partial class MainWindow
         else
         {
             // Customize+: perfil y tamaño a la izquierda, todos los huesos a la derecha.
-            if (ImGui.BeginChild("##bodyProfile", new Vector2(340 * Scale, -footer), true)) Timed("body editor", () => DrawBodyEditor(index));
+            if (ImGui.BeginChild("##bodyProfile", new Vector2(290 * Scale, -footer), true)) Timed("body editor", () => DrawBodyEditor(index));
             ImGui.EndChild();
             ImGui.SameLine();
             if (ImGui.BeginChild("##bones", new Vector2(0, -footer), true)) Timed("bones", () => DrawBonesPanel(index));
@@ -59,48 +59,62 @@ public sealed partial class MainWindow
     /// Barra de abajo: Revert y Refresh a la izquierda, el último mensaje (se desvanece) en medio
     /// y Save look, el único botón violeta, a la derecha.
     /// </summary>
+    private static float BarHeight => ImGui.GetFrameHeight() + 8 * Scale;
+
+    /// <summary>
+    /// Barra de abajo, todo a la misma altura: Revert solo a la izquierda, el último mensaje en medio
+    /// (se desvanece) y, a la derecha y separados de Revert, Refresh y Save look (el único botón violeta).
+    /// </summary>
     private void DrawBottomBar(int index)
     {
+        var h = BarHeight;
+        var style = ImGui.GetStyle();
+        var rowY = ImGui.GetCursorPosY();
+
         ImGui.BeginDisabled(!dresser.HasChanges);
-        if (ImGui.Button("Revert all changes"))
+        if (ImGui.Button("Revert all changes", new Vector2(0, h)))
             Report(dresser.RevertAll(index));
         ImGui.EndDisabled();
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             ImGui.SetTooltip("Go back to exactly how you looked before your first change here.\nMods are only enabled temporarily.");
-        ImGui.SameLine();
-        if (ImGuiComponents.IconButton("##refresh", FontAwesomeIcon.SyncAlt)) RefreshWorn();
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Refresh (read what you're wearing again).");
 
-        var style = ImGui.GetStyle();
-        var saveWidth = ImGui.CalcTextSize("Save look").X + style.FramePadding.X * 2 + 16;
+        var saveWidth = ImGui.CalcTextSize("Save look").X + style.FramePadding.X * 2 + 32 * Scale;
         var saveX = ImGui.GetContentRegionMax().X - saveWidth;
+        var refreshX = saveX - h - 12 * Scale;
 
-        // El último mensaje, con su icono; se desvanece a los pocos segundos (el tooltip lo muestra entero).
+        // El último mensaje, con su icono, centrado en la fila; se desvanece a los pocos segundos.
         if (lastResult is { Shown: null } fresh) lastResult = fresh with { Shown = DateTime.UtcNow };
         if (lastResult is { } r && UiText.MessageAlpha(r.Shown, DateTime.UtcNow) is var alpha and > 0)
         {
             var color = Theme.WithAlpha(r.IsError ? Red : Green, alpha);
-            ImGui.SameLine();
-            ImGui.AlignTextToFramePadding();
+            var textY = rowY + (h - ImGui.GetTextLineHeight()) / 2;
+            ImGui.SameLine(0, 16 * Scale);
+            ImGui.SetCursorPosY(textY);
             ImGui.PushFont(UiBuilder.IconFont);
             ImGui.TextColored(color, (r.IsError ? FontAwesomeIcon.Times : FontAwesomeIcon.Check).ToIconString());
             ImGui.PopFont();
             ImGui.SameLine();
-            var room = saveX - ImGui.GetCursorPosX() - style.ItemSpacing.X;
+            ImGui.SetCursorPosY(textY);
+            var room = refreshX - ImGui.GetCursorPosX() - 16 * Scale;
             ImGui.TextColored(color, Fit(r.Text, room));
             if (ImGui.IsItemHovered()) ImGui.SetTooltip(r.Text);
         }
 
+        ImGui.SameLine(refreshX);
+        ImGui.SetCursorPosY(rowY);
+        if (ImGuiComponents.IconButton("##refresh", FontAwesomeIcon.SyncAlt, new Vector2(h, h))) RefreshWorn();
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Refresh: read what you're wearing again.");
+
         ImGui.SameLine(saveX);
+        ImGui.SetCursorPosY(rowY);
         ImGui.BeginDisabled(dressPartner);
-        if (Theme.PrimaryButton("Save look", new Vector2(saveWidth, 0))) AskToSave(SaveMode.Normal);
+        if (Theme.PrimaryButton("Save look", new Vector2(saveWidth, h))) AskToSave(SaveMode.Normal);
         ImGui.EndDisabled();
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             ImGui.SetTooltip(dressPartner
                 ? "Your partner saves their own look."
                 : "Save what you're wearing as a Glamourer design, with its mods and their options.");
     }
-
     /// <summary>
     /// Editor del espacio elegido, de arriba a abajo: cabecera, qué ponerse (combobox con buscador de
     /// prendas del juego o de mods) y, debajo, los tintes. Como la elección es un combobox, abrir los

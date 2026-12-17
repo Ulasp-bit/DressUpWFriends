@@ -200,7 +200,7 @@ public sealed partial class MainWindow
             ImGui.TableNextRow();
             changed |= PermissionCell("Penumbra mods", ref mods,
                 "Mods your partner sends are added to your Penumbra (in a DressUpWFriends folder)\nand removed when the session ends, unless you save the look.");
-            changed |= PermissionCell("Body (Customize+)", ref body, null);
+            changed |= PermissionCell("Customize+", ref body, null);
             ImGui.EndTable();
         }
         if (changed) link.SetPermissions(new Permissions { Gear = gear, Dyes = dyes, Mods = mods, Body = body });

@@ -85,11 +85,11 @@ public sealed partial class MainWindow
             count = 16;
         }
 
-        // Columnas: mirilla, fila, D, S, E, [Rg, Mt,] botones. Compacta, como la de Glamourer.
+        // Columnas: mirilla, fila, D, S, E, [Rg, Mt,] botones. Mismo ancho de antes, pero filas más altas.
         var columns = table.IsLegacy ? 6 : 8;
-        ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, new Vector2(3, 1));
-        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(3, 2));
-        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(4, 1));
+        ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, new Vector2(3, 4));
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(3, 4));
+        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(4, 4));
         if (ImGui.BeginTable("##dyeRows", columns, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg | ImGuiTableFlags.NoPadOuterX))
         {
             for (var r = first; r < first + count; r++)

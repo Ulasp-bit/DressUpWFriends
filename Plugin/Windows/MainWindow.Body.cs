@@ -93,39 +93,60 @@ public sealed partial class MainWindow
     /// (se manda a C+ como perfil temporal, a lo sumo cada 33 ms y al soltar).
     /// </summary>
     /// <summary>Los huesos, dentro de la página de Customize+ (antes era una ventana aparte).</summary>
+    private enum BoneMode { Position, Rotation, Scale }
+    private BoneMode boneMode = BoneMode.Scale;
+
+    /// <summary>
+    /// Los huesos, como en Customize+: modo (Position / Rotation / Scale), una tabla con X, Y, Z (y All para
+    /// escala) en columnas de color y el nombre del hueso a la derecha, agrupados por familia.
+    /// </summary>
     private void DrawBonesPanel(int index)
     {
-        Theme.Heading("Bones");
+        if (skeletonBones is null || DateTime.UtcNow > skeletonReadAt)
         {
-            if (skeletonBones is null || DateTime.UtcNow > skeletonReadAt)
-            {
-                skeletonBones = GameSkeleton.BoneNames(objectAddress(index));
-                skeletonReadAt = DateTime.UtcNow.AddSeconds(2);
-            }
-
-            ImGui.Checkbox("Mirror left/right", ref boneMirror);
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Changing a left bone also changes the right one (and the other way around).");
-            ImGui.SameLine();
-            ImGui.Checkbox("Only changed", ref bonesOnlyChanged);
-
-            if (ImGui.BeginTabBar("##boneTabs"))
-            {
-                if (ImGui.BeginTabItem("Quick"))
-                {
-                    DrawQuickBones();
-                    ImGui.EndTabItem();
-                }
-                if (ImGui.BeginTabItem("All bones"))
-                {
-                    DrawAllBones();
-                    ImGui.EndTabItem();
-                }
-                ImGui.EndTabBar();
-            }
-            FlushBone(index);
+            skeletonBones = GameSkeleton.BoneNames(objectAddress(index));
+            skeletonReadAt = DateTime.UtcNow.AddSeconds(2);
         }
+
+        if (ImGui.BeginTabBar("##boneTabs"))
+        {
+            if (ImGui.BeginTabItem("Bones"))
+            {
+                DrawBoneToolbar();
+                DrawAllBones();
+                ImGui.EndTabItem();
+            }
+            if (ImGui.BeginTabItem("Quick"))
+            {
+                ImGui.Checkbox("Only changed", ref bonesOnlyChanged);
+                DrawQuickBones();
+                ImGui.EndTabItem();
+            }
+            ImGui.EndTabBar();
+        }
+        FlushBone(index);
     }
 
+    /// <summary>Modo de edición, espejo, solo cambiados y buscador, en una línea.</summary>
+    private void DrawBoneToolbar()
+    {
+        foreach (var mode in Enum.GetValues<BoneMode>())
+        {
+            var on = boneMode == mode;
+            ImGui.PushStyleColor(ImGuiCol.Button, on ? Theme.PanelActive : Theme.Panel);
+            ImGui.PushStyleColor(ImGuiCol.Text, on ? Theme.Text : Theme.TextSoft);
+            if (ImGui.Button($"{mode}##boneMode")) boneMode = mode;
+            ImGui.PopStyleColor(2);
+            ImGui.SameLine();
+        }
+        ImGui.SameLine(0, 20 * Scale);
+        ImGui.Checkbox("Mirror", ref boneMirror);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Changing a left bone also changes the right one (and the other way around).");
+        ImGui.SameLine();
+        ImGui.Checkbox("Only changed", ref bonesOnlyChanged);
+        ImGui.SameLine();
+        SearchBoxInline("##boneSearch", "Search bones...", ref boneSearch);
+    }
     private bool BoneExists(string bone) => skeletonBones is null || skeletonBones.Contains(bone);
 
     private BoneTransform ShownBone(string bone) =>
@@ -164,10 +185,14 @@ public sealed partial class MainWindow
         ImGui.EndTable();
     }
 
+    private static readonly Vector4 AxisX = Theme.Hex(0xF7768E, 0.22f);
+    private static readonly Vector4 AxisY = Theme.Hex(0x63C599, 0.22f);
+    private static readonly Vector4 AxisZ = Theme.Hex(0x7AA2F7, 0.22f);
+    private static readonly Vector4 AxisAll = Theme.Hex(0x9D4EDD, 0.28f);
+
     private void DrawAllBones()
     {
-        SearchBoxInline("##boneSearch", "Search bones...", ref boneSearch);
-        if (!ImGui.BeginChild("##bones", Vector2.Zero, false)) { ImGui.EndChild(); return; }
+        if (!ImGui.BeginChild("##boneList", Vector2.Zero, false)) { ImGui.EndChild(); return; }
 
         var codes = skeletonBones ?? BoneCatalog.All.Select(b => b.Code).ToList();
         var groups = codes.Select(BoneCatalog.Get)
@@ -183,45 +208,86 @@ public sealed partial class MainWindow
         {
             var title = BoneCatalog.IsEquipment(group.Key) ? $"{group.Key} (gear)" : group.Key.ToString();
             if (boneSearch.Length > 0 || bonesOnlyChanged) ImGui.SetNextItemOpen(true, ImGuiCond.Always);
-            if (!ImGui.CollapsingHeader($"{title} ({group.Count()})###fam{group.Key}")) continue;
+            if (!ImGui.CollapsingHeader($"{title} ({group.Count()})###fam{group.Key}", ImGuiTreeNodeFlags.DefaultOpen)) continue;
+            var columns = boneMode == BoneMode.Scale ? 6 : 5;
+            if (!ImGui.BeginTable($"##boneTable{group.Key}", columns, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV))
+                continue;
+            ImGui.TableSetupColumn("actions", ImGuiTableColumnFlags.WidthFixed, ImGui.GetFrameHeight());
+            ImGui.TableSetupColumn("X", ImGuiTableColumnFlags.WidthStretch);
+            ImGui.TableSetupColumn("Y", ImGuiTableColumnFlags.WidthStretch);
+            ImGui.TableSetupColumn("Z", ImGuiTableColumnFlags.WidthStretch);
+            if (boneMode == BoneMode.Scale) ImGui.TableSetupColumn("All", ImGuiTableColumnFlags.WidthStretch);
+            ImGui.TableSetupColumn("Bone", ImGuiTableColumnFlags.WidthFixed, 150 * Scale);   // nombre a la derecha, como en Customize+
             foreach (var bone in group) DrawBone(bone);
+            ImGui.EndTable();
         }
         ImGui.EndChild();
     }
 
+    /// <summary>Una fila: reiniciar, X, Y, Z (y All en escala) y el nombre del hueso.</summary>
     private void DrawBone(BoneInfo bone)
     {
         ImGui.PushID(bone.Code);
         var changed = dresser.IsBoneChanged(bone.Code);
-        if (changed) ImGui.PushStyleColor(ImGuiCol.Text, Green);
-        var open = ImGui.TreeNodeEx($"{bone.DisplayName}###node", ImGuiTreeNodeFlags.SpanAvailWidth);
-        if (changed) ImGui.PopStyleColor();
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(bone.Code);
-        if (open)
+        var value = ShownBone(bone.Code);
+        var (vector, speed, min, max, format) = boneMode switch
         {
-            var value = ShownBone(bone.Code);
-            var t = value.Translation;
-            var r = value.Rotation;
-            var s = value.Scaling;
-            var width = ImGui.GetContentRegionAvail().X - ImGui.GetFrameHeight() - ImGui.GetStyle().ItemSpacing.X;
-            var edited = false;
-            ImGui.SetNextItemWidth(width);
-            edited |= ImGui.DragFloat3("##t", ref t, 0.001f, -10f, 10f, "%.3f");
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Position (X, Y, Z)");
-            ImGui.SetNextItemWidth(width);
-            edited |= ImGui.DragFloat3("##r", ref r, 0.1f, -180f, 180f, "%.1f°");
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Rotation in degrees (X, Y, Z)");
-            ImGui.SetNextItemWidth(width);
-            edited |= ImGui.DragFloat3("##s", ref s, 0.001f, 0.01f, 10f, "%.3f");
-            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Scale (X, Y, Z)");
-            ImGui.SameLine();
-            DrawBoneReset(bone.Code, changed, boneMirror);
-            if (edited) QueueBone(bone.Code, new BoneTransform(t, r, s), boneMirror);
-            ImGui.TreePop();
+            BoneMode.Position => (value.Translation, 0.001f, -10f, 10f, "%.3f"),
+            BoneMode.Rotation => (value.Rotation, 0.1f, -180f, 180f, "%.1f°"),
+            _ => (value.Scaling, 0.001f, 0.01f, 10f, "%.3f"),
+        };
+
+        ImGui.TableNextRow();
+        ImGui.TableNextColumn();
+        DrawBoneReset(bone.Code, changed, boneMirror);
+
+        var edited = false;
+        var x = vector.X; var y = vector.Y; var z = vector.Z;
+        edited |= AxisCell("##x", AxisX, ref x, speed, min, max, format);
+        edited |= AxisCell("##y", AxisY, ref y, speed, min, max, format);
+        edited |= AxisCell("##z", AxisZ, ref z, speed, min, max, format);
+        var result = new Vector3(x, y, z);
+        if (boneMode == BoneMode.Scale)
+        {
+            // All: cambia los tres a la vez, en proporción (como el de Customize+).
+            var all = vector.Y;
+            if (AxisCell("##all", AxisAll, ref all, speed, min, max, format) && vector.Y != 0)
+            {
+                result = vector * (all / vector.Y);
+                edited = true;
+            }
+        }
+
+        ImGui.TableNextColumn();
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(changed ? Theme.Good : Theme.Text, Fit(bone.DisplayName, ImGui.GetContentRegionAvail().X));
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip($"{bone.DisplayName}\n{bone.Code}");
+
+        if (edited)
+        {
+            var updated = boneMode switch
+            {
+                BoneMode.Position => value with { Translation = result },
+                BoneMode.Rotation => value with { Rotation = result },
+                _ => value with { Scaling = result },
+            };
+            QueueBone(bone.Code, updated, boneMirror);
         }
         ImGui.PopID();
     }
 
+    /// <summary>Celda de un eje: campo arrastrable teñido del color del eje (rojo X, verde Y, azul Z, violeta All).</summary>
+    private static bool AxisCell(string id, Vector4 tint, ref float value, float speed, float min, float max, string format)
+    {
+        ImGui.TableNextColumn();
+        ImGui.SetNextItemWidth(-1);
+        ImGui.PushStyleColor(ImGuiCol.FrameBg, tint);
+        ImGui.PushStyleColor(ImGuiCol.FrameBgHovered, tint with { W = tint.W + 0.12f });
+        ImGui.PushStyleColor(ImGuiCol.FrameBgActive, tint with { W = tint.W + 0.22f });
+        var edited = ImGui.DragFloat(id, ref value, speed, min, max, format);
+        ImGui.PopStyleColor(3);
+        return edited;
+    }
     private void DrawBoneReset(string bone, bool changed, bool mirror)
     {
         ImGui.BeginDisabled(!changed);

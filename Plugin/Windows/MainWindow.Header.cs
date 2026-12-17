@@ -54,10 +54,12 @@ public sealed partial class MainWindow
         var chipsWidth = ChipWidth(sessionText) + ImGui.GetStyle().ItemSpacing.X + ChipWidth(pluginText);
         var afterNav = ImGui.GetItemRectMax().X - ImGui.GetWindowPos().X + ImGui.GetStyle().ItemSpacing.X;
         ImGui.SameLine(Math.Max(afterNav, ImGui.GetContentRegionMax().X - chipsWidth));
-        ImGui.SetCursorPosY(ImGui.GetCursorPosY() + (NavHeight - ImGui.GetFrameHeight()) / 2);
+        var chipY = ImGui.GetCursorPosY() + (NavHeight - ImGui.GetFrameHeight()) / 2;   // centrados con los botones
+        ImGui.SetCursorPosY(chipY);
         if (Theme.Chip(sessionText, sessionColor, "sessionChip")) page = Page.Partner;
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Open the partner page.");
         ImGui.SameLine();
+        ImGui.SetCursorPosY(chipY);
         if (Theme.Chip(pluginText, allOk ? Theme.Good : Theme.Bad, "pluginChip")) ImGui.OpenPopup("###pluginStatus");
         if (ImGui.IsItemHovered()) ImGui.SetTooltip(summary);
         if (!allOk && !statusShownThisOpen)
