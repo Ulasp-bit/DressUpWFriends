@@ -1,0 +1,136 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+
+namespace DressUpWFriends.Plugin.Windows;
+
+/// <summary>
+/// Paleta violeta y piezas de estilo de la ventana (solo dentro de ella: el resto de Dalamud no cambia).
+/// Referencias del usuario: Synastry (sobrio), Slappy &amp; Grabby (secciones con franja), Character
+/// Select+ (un botón principal llamativo), GatherBuddy (chips redondeados).
+/// </summary>
+public static class Theme
+{
+    public static readonly Vector4 Background = Hex(0x17131F);
+    public static readonly Vector4 Panel = Hex(0x1F1A2B);
+    public static readonly Vector4 PanelHover = Hex(0x2A2340);
+    public static readonly Vector4 PanelActive = Hex(0x352B52);
+    public static readonly Vector4 Border = Hex(0x3A2F52);
+    public static readonly Vector4 Violet = Hex(0x9B6BFF);
+    public static readonly Vector4 VioletHover = Hex(0xB48CFF);
+    public static readonly Vector4 VioletActive = Hex(0x7E4FE0);
+    public static readonly Vector4 Lilac = Hex(0xC9A4FF);
+    public static readonly Vector4 Text = Hex(0xE9E4F5);
+    public static readonly Vector4 TextSoft = Hex(0x9C93B3);
+    public static readonly Vector4 Good = Hex(0x6FD39A);
+    public static readonly Vector4 Warn = Hex(0xF2C46D);
+    public static readonly Vector4 Bad = Hex(0xFF6B81);
+
+    public static Vector4 Hex(uint rgb, float alpha = 1f) =>
+        new(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, alpha);
+
+    public static Vector4 WithAlpha(Vector4 color, float alpha) => color with { W = color.W * alpha };
+
+    private static readonly (ImGuiCol Col, Vector4 Color)[] Colors =
+    [
+        (ImGuiCol.WindowBg, Background), (ImGuiCol.ChildBg, Hex(0x1B1626)), (ImGuiCol.PopupBg, Panel),
+        (ImGuiCol.Border, Border), (ImGuiCol.Separator, Border),
+        (ImGuiCol.Text, Text), (ImGuiCol.TextDisabled, TextSoft),
+        (ImGuiCol.TitleBg, Background), (ImGuiCol.TitleBgActive, Hex(0x221B33)), (ImGuiCol.TitleBgCollapsed, Background),
+        (ImGuiCol.FrameBg, Panel), (ImGuiCol.FrameBgHovered, PanelHover), (ImGuiCol.FrameBgActive, PanelActive),
+        (ImGuiCol.Button, Panel), (ImGuiCol.ButtonHovered, PanelHover), (ImGuiCol.ButtonActive, PanelActive),
+        (ImGuiCol.Header, Hex(0x2A2340)), (ImGuiCol.HeaderHovered, Hex(0x342A4F)), (ImGuiCol.HeaderActive, Hex(0x3E3260)),
+        (ImGuiCol.Tab, Panel), (ImGuiCol.TabHovered, PanelHover), (ImGuiCol.TabActive, PanelActive),
+        (ImGuiCol.CheckMark, Violet), (ImGuiCol.SliderGrab, Violet), (ImGuiCol.SliderGrabActive, VioletHover),
+        (ImGuiCol.ScrollbarGrab, Border), (ImGuiCol.ScrollbarGrabHovered, PanelActive), (ImGuiCol.ScrollbarBg, Background),
+        (ImGuiCol.PlotHistogram, Violet), (ImGuiCol.TextSelectedBg, WithAlpha(Violet, 0.35f)),
+        (ImGuiCol.ResizeGrip, Border), (ImGuiCol.ResizeGripHovered, Violet), (ImGuiCol.ResizeGripActive, VioletActive),
+        (ImGuiCol.ModalWindowDimBg, Hex(0x000000, 0.55f)),
+    ];
+
+    private static readonly (ImGuiStyleVar Var, float Value)[] Roundings =
+    [
+        (ImGuiStyleVar.WindowRounding, 8), (ImGuiStyleVar.ChildRounding, 6), (ImGuiStyleVar.PopupRounding, 6),
+        (ImGuiStyleVar.FrameRounding, 4), (ImGuiStyleVar.GrabRounding, 4), (ImGuiStyleVar.TabRounding, 4),
+        (ImGuiStyleVar.ScrollbarRounding, 6),
+    ];
+
+    /// <summary>Pone la paleta (antes de abrir la ventana). Devuelve cuántos colores/estilos quitar después.</summary>
+    public static (int Colors, int Vars) Push()
+    {
+        foreach (var (col, color) in Colors) ImGui.PushStyleColor(col, color);
+        foreach (var (var, value) in Roundings) ImGui.PushStyleVar(var, value);
+        return (Colors.Length, Roundings.Length);
+    }
+
+    public static void Pop((int Colors, int Vars) pushed)
+    {
+        ImGui.PopStyleVar(pushed.Vars);
+        ImGui.PopStyleColor(pushed.Colors);
+    }
+
+    /// <summary>Título de sección plegable: franja violeta a la izquierda y título en mayúsculas.</summary>
+    public static bool Section(string title, string id)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Text, Lilac);
+        var open = ImGui.CollapsingHeader($"{title.ToUpperInvariant()}###{id}", ImGuiTreeNodeFlags.DefaultOpen);
+        ImGui.PopStyleColor();
+        var min = ImGui.GetItemRectMin();
+        var max = ImGui.GetItemRectMax();
+        ImGui.GetWindowDrawList().AddRectFilled(min, new Vector2(min.X + 3, max.Y), ImGui.GetColorU32(Violet));
+        return open;
+    }
+
+    /// <summary>Etiqueta en mayúsculas y color suave (encabezados pequeños, como en Character Select+).</summary>
+    public static void Label(string text) => ImGui.TextColored(TextSoft, text.ToUpperInvariant());
+
+    /// <summary>Chip redondeado con un punto de color (estado). Devuelve true si se hizo clic.</summary>
+    public static bool Chip(string text, Vector4 dot, string id)
+    {
+        var height = ImGui.GetFrameHeight();
+        var radius = height * 0.18f;
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, height / 2);
+        ImGui.PushStyleColor(ImGuiCol.Button, Panel);
+        ImGui.PushStyleColor(ImGuiCol.Border, Border);
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
+        var clicked = ImGui.Button($"     {text}###{id}");
+        ImGui.PopStyleVar(2);
+        ImGui.PopStyleColor(2);
+        var min = ImGui.GetItemRectMin();
+        ImGui.GetWindowDrawList().AddCircleFilled(new Vector2(min.X + height * 0.55f, min.Y + height / 2), radius, ImGui.GetColorU32(dot));
+        return clicked;
+    }
+
+    /// <summary>El botón principal (violeta sólido). Solo uno por pantalla.</summary>
+    public static bool PrimaryButton(string label, Vector2 size = default)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Button, Violet);
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, VioletHover);
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive, VioletActive);
+        ImGui.PushStyleColor(ImGuiCol.Text, Hex(0x150F22));
+        var clicked = ImGui.Button(label, size);
+        ImGui.PopStyleColor(4);
+        return clicked;
+    }
+
+    /// <summary>Interruptor de dos lados en forma de píldora; el lado elegido va en violeta.</summary>
+    public static void Pill(string id, ref bool second, string firstLabel, string secondLabel)
+    {
+        var height = ImGui.GetFrameHeight();
+        ImGui.PushID(id);
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(0, ImGui.GetStyle().ItemSpacing.Y));
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, height / 2);
+        for (var i = 0; i < 2; i++)
+        {
+            var isSecond = i == 1;
+            var on = isSecond == second;
+            ImGui.PushStyleColor(ImGuiCol.Button, on ? Violet : Panel);
+            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, on ? VioletHover : PanelHover);
+            ImGui.PushStyleColor(ImGuiCol.Text, on ? Hex(0x150F22) : TextSoft);
+            if (ImGui.Button(isSecond ? secondLabel : firstLabel)) second = isSecond;
+            ImGui.PopStyleColor(3);
+            if (!isSecond) ImGui.SameLine();
+        }
+        ImGui.PopStyleVar(2);
+        ImGui.PopID();
+    }
+}
