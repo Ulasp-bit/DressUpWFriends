@@ -69,7 +69,8 @@ public sealed class PartnerLink : IDisposable
     private bool packsDirty;
     private DateTime nextFileRetry;
     // Mandar un mod: la primera vez va entero (se instala en el Penumbra de tu pareja); después, solo la orden.
-    private readonly Dictionary<string, (Task<(ModBundle Bundle, BundleRef Ref)> Task, ModOp Op)> preparing = []; // carpeta → lista calculándose
+    // Carpeta → lista calculándose, la última orden y las opciones con que se armó la vista previa.
+    private readonly Dictionary<string, (Task<Prepared> Task, ModOp Op, IReadOnlyDictionary<string, IReadOnlyList<string>> PreviewOptions)> preparing = [];
     private readonly HashSet<string> sentBundles = [];                          // mods que tu pareja ya recibió en esta sesión
     // Recibir un mod: carpeta de tu pareja → lo que va llegando; y → cómo quedó instalado en tu Penumbra.
     private readonly Dictionary<string, Incoming> incoming = [];
@@ -217,10 +218,12 @@ public sealed class PartnerLink : IDisposable
             return new ActionResult($"Sent \"{op.Name}\" to your partner.", false);
         }
         // Si ya se está calculando, solo cambia qué se pide (lo último que elegiste).
-        var task = preparing.TryGetValue(op.Directory, out var running)
-            ? running.Task
-            : Task.Run(() => files.BuildBundle(root, op.Directory, op.Name));
-        preparing[op.Directory] = (task, op);
+        if (preparing.TryGetValue(op.Directory, out var running)) preparing[op.Directory] = (running.Task, op, running.PreviewOptions);
+        else
+        {
+            var (directory, name) = (op.Directory, op.Name);
+            preparing[directory] = (Task.Run(() => Prepare(root, directory, name, options)), op, options);
+        }
         return new ActionResult($"Preparing \"{op.Name}\" for your partner...", false);
     }
 
@@ -370,12 +373,14 @@ public sealed class PartnerLink : IDisposable
             // Mientras llega ese mod, cada orden nueva solo cambia qué ponerse cuando termine.
             if (incoming.TryGetValue(mod.Directory, out var pending))
             {
-                pending.Op = mod with { Bundle = pending.Ref };
+                pending.Op = mod with { Bundle = pending.Ref, Preview = null };
                 return;
             }
             if (mod.Bundle is { } bundleRef && !installedFromPartner.ContainsKey(mod.Directory))
             {
-                incoming[mod.Directory] = new Incoming(mod, bundleRef);
+                var arriving = incoming[mod.Directory] = new Incoming(mod with { Preview = null }, bundleRef) { Preview = mod.OptionsOnly ? null : mod.Preview };
+                // Primero los archivos de la vista previa (se piden antes, así se mandan antes).
+                if (arriving.Preview is { } preview) transfers?.Request(files.Missing(preview));
                 transfers?.Request([(bundleRef.Hash, bundleRef.Size, ".json")]);
                 Tell($"Receiving \"{mod.Name}\" from your partner...", false);
                 Reply($"Sending \"{mod.Name}\" to your partner...", false);
@@ -597,8 +602,11 @@ public sealed class PartnerLink : IDisposable
         preparing.Clear();
         sentBundles.Clear();
         // Si un mod se estaba copiando a Penumbra, se vigila hasta que termine para borrarlo.
-        foreach (var pending in incoming.Values)
+        foreach (var (directory, pending) in incoming)
+        {
+            RemovePreview(directory, pending, redraw: true);
             if (pending is { Install: { } install, TempFolder: { } temp }) abandonedInstalls.Add((install, temp));
+        }
         incoming.Clear();
         installedFromPartner.Clear();
     }
@@ -608,13 +616,15 @@ public sealed class PartnerLink : IDisposable
     private void TickFiles()
     {
         // Tus mods: cuando la lista está calculada, sale la orden con ella.
-        foreach (var (directory, (task, op)) in preparing.ToList())
+        foreach (var (directory, (task, op, previewOptions)) in preparing.ToList())
         {
             if (!task.IsCompleted) continue;
             preparing.Remove(directory);
             if (task.IsCompletedSuccessfully)
             {
-                Send("op", PartnerOpCodec.Encode(op with { Bundle = task.Result.Ref }));
+                // La vista previa solo sirve si sigue siendo lo que elegiste (pudiste cambiar opciones mientras).
+                var preview = !op.OptionsOnly && PartnerOpCodec.SameOptions(op.Options, previewOptions) ? task.Result.Preview : null;
+                Send("op", PartnerOpCodec.Encode(op with { Bundle = task.Result.Ref, Preview = preview }));
                 sentBundles.Add(directory);
                 Tell($"Sending \"{op.Name}\" to your partner ({Megabytes(task.Result.Bundle.TotalBytes)} if they don't have it).", false);
             }
@@ -644,6 +654,79 @@ public sealed class PartnerLink : IDisposable
         public bool Downloading;
         public Task<(string Directory, bool Created)>? Install;
         public string? TempFolder;            // donde se arma (anotada como temporal mientras se copia)
+        public ModPack? Preview;              // solo las opciones elegidas, para verlo antes de que llegue todo
+        public bool PreviewChecked;
+        public Guid? PreviewShownIn;          // colección donde está montada la vista previa
+    }
+
+    private sealed record Prepared(ModBundle Bundle, BundleRef Ref, ModPack? Preview);
+
+    // Lo más que puede ocupar la vista previa dentro de la orden (el relay acepta mensajes de 1 MB).
+    private const int MaxPreviewChars = 256 * 1024;
+
+    // En otro hilo: la lista del mod entero y, aparte, solo lo de las opciones elegidas (la vista previa).
+    private Prepared Prepare(string root, string directory, string name, IReadOnlyDictionary<string, IReadOnlyList<string>> options)
+    {
+        var (bundle, reference) = files.BuildBundle(root, directory, name);
+        ModPack? preview = null;
+        try
+        {
+            preview = files.BuildPack(root, directory, name, options);
+            if (preview.IsEmpty || preview.ToJson().ToString(Newtonsoft.Json.Formatting.None).Length > MaxPreviewChars) preview = null;
+        }
+        catch (Exception e)
+        {
+            log.Debug($"No preview for \"{name}\": {e.Message}");
+        }
+        return new Prepared(bundle, reference, preview);
+    }
+
+    private static string PreviewTag(string directory) => $"DressUpWFriends preview: {directory}";
+
+    // Cuando ya llegaron los archivos de la vista previa: se montan como mod temporal en tu colección y te
+    // pones la prenda. El mod entero sigue bajando y, al instalarse, reemplaza a la vista previa.
+    private void TryShowPreview(string directory, Incoming mod, bool retry)
+    {
+        if (mod.Preview is not { } preview || mod.PreviewShownIn is not null || mod.Install is not null) return;
+        if (files.Redirections(preview) is not { } redirections)
+        {
+            if (retry) transfers?.Request(files.Missing(preview));
+            return;
+        }
+        if (localPlayer() is not { } me) return;
+        Guid? collection;
+        try { collection = penumbra.CollectionOf(me.Index); }
+        catch (Exception) { return; }
+        if (collection is not { } target) return;
+
+        var ec = penumbra.AddFiles(PreviewTag(directory), target, redirections, preview.Manipulations);
+        if (ec is not (PenumbraApiEc.Success or PenumbraApiEc.NothingChanged))
+        {
+            log.Debug($"Penumbra didn't take the preview of \"{preview.Name}\": {ec}.");
+            mod.Preview = null; // se espera al mod entero, como antes
+            return;
+        }
+        mod.PreviewShownIn = target;
+        var op = mod.Op;
+        var result = dresser.Dress(me.Index, op.Slot, op.ItemId, op.Dye1, op.Dye2);
+        penumbra.Redraw(me.Index);
+        if (result.IsError)
+        {
+            Tell(result.Message, true);
+            return;
+        }
+        Tell($"Wearing \"{op.Name}\" while the rest of the mod downloads...", false);
+        Reply($"Your partner is wearing \"{op.Name}\" now (the rest of the mod is still on its way).", false);
+        nextLook = DateTime.MinValue;
+    }
+
+    private void RemovePreview(string directory, Incoming mod, bool redraw)
+    {
+        if (mod.PreviewShownIn is not { } collection) return;
+        mod.PreviewShownIn = null;
+        try { penumbra.RemoveFiles(PreviewTag(directory), collection); } catch (Exception) { }
+        if (redraw && localPlayer() is { } me)
+            try { penumbra.Redraw(me.Index); } catch (Exception) { }
     }
 
     // Copias a Penumbra que seguían en curso cuando terminó la sesión: al acabar, se borran (nadie las
@@ -674,6 +757,17 @@ public sealed class PartnerLink : IDisposable
     {
         try
         {
+            if (mod.PreviewShownIn is not null && !dresser.HasChanges)
+            {
+                // Lo revertiste (o tu pareja): la vista previa se quita; el mod se pone al terminar de llegar.
+                RemovePreview(directory, mod, redraw: true);
+                mod.Preview = null;
+            }
+            else if (mod.Preview is not null && (arrived || retry || !mod.PreviewChecked))
+            {
+                mod.PreviewChecked = true;
+                TryShowPreview(directory, mod, retry);
+            }
             if (mod.Bundle is null)
             {
                 if (!files.Has(mod.Ref.Hash))
@@ -749,6 +843,7 @@ public sealed class PartnerLink : IDisposable
     private void FailIncoming(string directory, Incoming mod, string message)
     {
         incoming.Remove(directory);
+        RemovePreview(directory, mod, redraw: true);
         Tell(message, true);
         Reply($"On your partner's side: {message}", true);
     }
@@ -757,6 +852,7 @@ public sealed class PartnerLink : IDisposable
     private void FinishIncoming(string directory, Incoming mod, string installedAs, bool isNew)
     {
         incoming.Remove(directory);
+        RemovePreview(directory, mod, redraw: false); // DressWithMod vuelve a dibujar al personaje
         // Aunque la carpeta ya estuviera, puede que Penumbra no la tenga cargada; agregarla de nuevo no hace daño.
         var ec = penumbra.AddInstalledMod(installedAs);
         if (ec is not (PenumbraApiEc.Success or PenumbraApiEc.NothingChanged))
@@ -830,6 +926,9 @@ public sealed class PartnerLink : IDisposable
             }
             if (task.IsCompletedSuccessfully) packs[mod.Directory] = task.Result;
         }
+        // Lo que llevas en vista previa (mientras llega el mod entero) también se le muestra a tu pareja.
+        foreach (var mod in incoming.Values)
+            if (mod is { PreviewShownIn: not null, Preview: { } preview }) packs.TryAdd(preview.Directory, preview);
         return packs.Values.Take(PartnerLook.MaxPacks);
     }
 

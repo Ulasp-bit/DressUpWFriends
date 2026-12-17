@@ -14,8 +14,10 @@ public sealed record DressOp(EquipSlot Slot, ulong ItemId, byte Dye1, byte Dye2,
 
 // Prenda con un mod de Penumbra (o, con OptionsOnly, solo cambiar las opciones del mod).
 // Con Bundle, el mod viene entero para instalarlo (la lista de sus archivos viaja aparte).
+// Con Preview, también los archivos de solo las opciones elegidas: llegan primero y la prenda se ve
+// (como mod temporal) mientras baja el resto del mod.
 public sealed record ModOp(EquipSlot Slot, string Directory, string Name, ulong ItemId, byte Dye1, byte Dye2,
-    IReadOnlyDictionary<string, IReadOnlyList<string>>? Options, bool OptionsOnly, BundleRef? Bundle = null) : PartnerOp;
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? Options, bool OptionsOnly, BundleRef? Bundle = null, ModPack? Preview = null) : PartnerOp;
 
 public sealed record AdvancedDyesOp(IReadOnlyDictionary<MaterialRow, RowValues> Rows, bool Legacy) : PartnerOp;
 
@@ -54,6 +56,14 @@ public static class PartnerOpCodec
         _ => throw new ArgumentOutOfRangeException(nameof(op)),
     };
 
+    // Mismas opciones elegidas (el orden de los grupos no importa; null = ninguna).
+    public static bool SameOptions(IReadOnlyDictionary<string, IReadOnlyList<string>>? a, IReadOnlyDictionary<string, IReadOnlyList<string>>? b)
+    {
+        a ??= new Dictionary<string, IReadOnlyList<string>>();
+        b ??= new Dictionary<string, IReadOnlyList<string>>();
+        return a.Count == b.Count && a.All(g => b.TryGetValue(g.Key, out var other) && g.Value.SequenceEqual(other));
+    }
+
     public static JObject Encode(PartnerOp op)
     {
         var json = new JObject { ["op"] = OpName(op) };
@@ -69,6 +79,7 @@ public static class PartnerOpCodec
                 if (m.Options is not null)
                     json["options"] = new JObject(m.Options.Select(g => new JProperty(g.Key, new JArray(g.Value))));
                 if (m.Bundle is not null) json["bundle"] = m.Bundle.ToJson();
+                if (m.Preview is not null) json["preview"] = m.Preview.ToJson();
                 break;
             case AdvancedDyesOp a:
                 json["legacy"] = a.Legacy;
@@ -144,7 +155,10 @@ public static class PartnerOpCodec
 
         BundleRef? bundle = null;
         if (json["bundle"] is { Type: not JTokenType.Null } bundleJson && (bundle = BundleRef.FromJson(bundleJson)) is null) return null;
-        return new ModOp(i.Slot, dir, name, i.Item, i.Dye1, i.Dye2, options, optionsOnly, bundle);
+        ModPack? preview = null;
+        if (json["preview"] is { Type: not JTokenType.Null } previewJson
+            && ((preview = ModPack.FromJson(previewJson)) is null || preview.Directory != dir)) return null;
+        return new ModOp(i.Slot, dir, name, i.Item, i.Dye1, i.Dye2, options, optionsOnly, bundle, preview);
     }
 
     private static AdvancedDyesOp? DecodeDyes(JObject json)

@@ -1,5 +1,6 @@
 using System.Numerics;
 using DressUpWFriends.Plugin.Dressing;
+using DressUpWFriends.Plugin.Mods;
 using DressUpWFriends.Plugin.Network;
 using Newtonsoft.Json.Linq;
 
@@ -37,6 +38,46 @@ public class PartnerOpCodecTests
         Assert.Equal(["Bow", "Belt"], back.Options!["Extras"]);
         Assert.Equal(PartnerOps.DressWithMod, PartnerOpCodec.OpName(op));
         Assert.Equal(PartnerOps.ModOptions, PartnerOpCodec.OpName(op with { OptionsOnly = true }));
+    }
+
+    private static readonly string HashA = new('A', 64);
+
+    private static ModPack Preview(string dir) => new(dir, "Cool Mod v2",
+        new Dictionary<string, FileRef> { ["chara/equipment/e0100/texture/v01_c0101e0100_top_n.tex"] = new(HashA, 1234) },
+        new Dictionary<string, string>());
+
+    [Fact]
+    public void A_mod_sent_whole_can_bring_a_preview_of_the_chosen_options()
+    {
+        var op = new ModOp(EquipSlot.Body, "Cool Mod", "Cool Mod v2", 42, 1, 2, null, OptionsOnly: false,
+            new BundleRef(HashA, 500), Preview("Cool Mod"));
+        var back = RoundTrip(op);
+        Assert.NotNull(back.Preview);
+        Assert.Equal(op.Preview!.Files, back.Preview!.Files);
+        Assert.Null(RoundTrip(op with { Preview = null }).Preview);
+    }
+
+    [Fact]
+    public void A_preview_of_another_mod_or_a_broken_one_drops_the_order()
+    {
+        var op = new ModOp(EquipSlot.Body, "Cool Mod", "Cool Mod v2", 42, 1, 2, null, OptionsOnly: false,
+            new BundleRef(HashA, 500), Preview("Other Mod"));
+        Assert.Null(PartnerOpCodec.Decode(JObject.Parse(PartnerOpCodec.Encode(op).ToString())));
+
+        var broken = PartnerOpCodec.Encode(op with { Preview = Preview("Cool Mod") });
+        broken["preview"]!["files"] = new JObject { ["../../windows/evil.dll"] = new JArray(HashA, 1) };
+        Assert.Null(PartnerOpCodec.Decode(JObject.Parse(broken.ToString())));
+    }
+
+    [Fact]
+    public void Options_are_the_same_whatever_the_order_of_the_groups()
+    {
+        var a = new Dictionary<string, IReadOnlyList<string>> { ["Color"] = ["Red"], ["Extras"] = ["Bow", "Belt"] };
+        var b = new Dictionary<string, IReadOnlyList<string>> { ["Extras"] = ["Bow", "Belt"], ["Color"] = ["Red"] };
+        Assert.True(PartnerOpCodec.SameOptions(a, b));
+        Assert.True(PartnerOpCodec.SameOptions(null, new Dictionary<string, IReadOnlyList<string>>()));
+        Assert.False(PartnerOpCodec.SameOptions(a, new Dictionary<string, IReadOnlyList<string>> { ["Color"] = ["Blue"], ["Extras"] = ["Bow", "Belt"] }));
+        Assert.False(PartnerOpCodec.SameOptions(a, new Dictionary<string, IReadOnlyList<string>> { ["Color"] = ["Red"] }));
     }
 
     [Fact]
