@@ -7,7 +7,7 @@ Requires: Penumbra, Glamourer and Customize+.
 ## Install
 
 1. In game: `/xlsettings` → Experimental → Custom Plugin Repositories → add
-   `https://raw.githubusercontent.com/Ulasp-bit/ulaslab/refs/heads/main/repo.json` → Save.
+   `https://raw.githubusercontent.com/Ulasp-bit/ulaslab/main/repo.json` → Save.
 2. `/xlplugins` → search for DressUpWFriends → Install. Open it with `/dressup`.
 3. Partner tab: one of you creates a code, the other joins, and both check that the verification code matches.
 
