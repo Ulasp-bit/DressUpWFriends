@@ -136,6 +136,17 @@ public sealed class PartnerLink : IDisposable
         }
     }
 
+    /// <summary>Carpeta de Penumbra para los mods que te mandan (limpia, se guarda en la configuración).</summary>
+    public string PenumbraFolder
+    {
+        get => Mods.PenumbraFolder.Clean(config.PenumbraFolder);
+        set
+        {
+            config.PenumbraFolder = Mods.PenumbraFolder.Clean(value);
+            saveConfig();
+        }
+    }
+
     public void Host() => Start(s => s.HostAsync());
     public void Join(string code) => Start(s => s.JoinAsync(code));
 
@@ -795,8 +806,8 @@ public sealed class PartnerLink : IDisposable
         }
     }
 
-    /// <summary>La carpeta de la lista de Penumbra donde quedan los mods que te mandan.</summary>
-    private const string SortFolder = "DressUpWFriends";
+    /// <summary>La carpeta de la lista de Penumbra donde quedan los mods que te mandan (de los ajustes).</summary>
+    private string SortFolder => PenumbraFolder;
 
     /// <summary>Los mods que llevas puestos con nuestro plugin, como paquetes (para que tu pareja los vea).</summary>
     private IEnumerable<ModPack> MyPacks()

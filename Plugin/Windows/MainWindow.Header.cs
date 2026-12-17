@@ -1,6 +1,7 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
+using Dalamud.Interface.Components;
 using Dalamud.Interface.Textures;
 using Dalamud.Interface.Utility;
 using DressUpWFriends.Plugin.Dressing;
@@ -51,7 +52,9 @@ public sealed partial class MainWindow
         var (sessionText, sessionColor) = SessionChip();
         var (allOk, summary) = UiText.StatusSummary(statuses);
         var pluginText = allOk ? "Plugins" : "Plugins missing";
-        var chipsWidth = ChipWidth(sessionText) + ImGui.GetStyle().ItemSpacing.X + ChipWidth(pluginText);
+        var gearWidth = ImGui.GetFrameHeight();
+        var chipsWidth = ChipWidth(sessionText) + ImGui.GetStyle().ItemSpacing.X + ChipWidth(pluginText)
+            + ImGui.GetStyle().ItemSpacing.X + gearWidth;
         var afterNav = ImGui.GetItemRectMax().X - ImGui.GetWindowPos().X + ImGui.GetStyle().ItemSpacing.X;
         ImGui.SameLine(Math.Max(afterNav, ImGui.GetContentRegionMax().X - chipsWidth));
         var chipY = ImGui.GetCursorPosY() + (NavHeight - ImGui.GetFrameHeight()) / 2;   // centrados con los botones
@@ -62,6 +65,10 @@ public sealed partial class MainWindow
         ImGui.SetCursorPosY(chipY);
         if (Theme.Chip(pluginText, allOk ? Theme.Good : Theme.Bad, "pluginChip")) ImGui.OpenPopup("###pluginStatus");
         if (ImGui.IsItemHovered()) ImGui.SetTooltip(summary);
+        ImGui.SameLine();
+        ImGui.SetCursorPosY(chipY);
+        if (ImGuiComponents.IconButton("##settings", FontAwesomeIcon.Cog, new Vector2(gearWidth))) openSettings();
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Settings");
         if (!allOk && !statusShownThisOpen)
         {
             statusShownThisOpen = true;

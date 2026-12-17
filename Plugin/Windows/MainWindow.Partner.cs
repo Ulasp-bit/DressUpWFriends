@@ -102,19 +102,6 @@ public sealed partial class MainWindow
         ImGui.TextWrapped("End-to-end encrypted: the relay never sees your name, world, location or look.");
         ImGui.PopStyleColor();
 
-        ImGui.Spacing();
-        if (ImGui.TreeNode("Advanced###relayAdvanced"))
-        {
-            relayEdit ??= link.RelayAddress;
-            ImGui.TextUnformatted("Relay");
-            ImGui.SetNextItemWidth(-ImGui.CalcTextSize("Default").X - ImGui.GetStyle().FramePadding.X * 2 - ImGui.GetStyle().ItemSpacing.X);
-            ImGui.InputText("##relay", ref relayEdit, 200);
-            if (ImGui.IsItemDeactivatedAfterEdit()) link.RelayAddress = relayEdit.Trim();
-            ImGui.SameLine();
-            if (ImGui.Button("Default")) link.RelayAddress = relayEdit = Configuration.DefaultRelay;
-            ImGui.TextColored(Grey, "Both of you must use the same relay.");
-            ImGui.TreePop();
-        }
     }
 
     private void DrawWaitingCode()

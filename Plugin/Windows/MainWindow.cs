@@ -54,7 +54,6 @@ public sealed partial class MainWindow : Window
     private IDresser dresser => dressPartner ? remoteDresser : localDresser;
     private DateTime nextPartnerRefresh;
     private string joinCode = "";
-    private string? relayEdit;
     private readonly Func<Catalogs?> catalogs;
     private readonly Func<ModCatalog?> mods;
     private readonly Action reloadMods;
@@ -98,6 +97,7 @@ public sealed partial class MainWindow : Window
     private enum SaveMode { Normal, Leaving, PartnerLeft }
     private readonly LookSaver saver;
     private readonly Dalamud.Plugin.Services.ITextureProvider textures;
+    private readonly Action openSettings;
     private readonly Dalamud.Plugin.Services.IPluginLog log;
     private SaveMode saveMode;
     private bool openSave;
@@ -121,7 +121,8 @@ public sealed partial class MainWindow : Window
         Func<int, nint> objectAddress,
         LookSaver saver,
         Dalamud.Plugin.Services.IPluginLog log,
-        Dalamud.Plugin.Services.ITextureProvider textures) : base("DressUpWFriends###DressUpWFriendsMain")
+        Dalamud.Plugin.Services.ITextureProvider textures,
+        Action openSettings) : base("DressUpWFriends###DressUpWFriendsMain")
     {
         this.checkAll = checkAll;
         this.glamourer = glamourer;
@@ -138,6 +139,7 @@ public sealed partial class MainWindow : Window
         this.saver = saver;
         this.log = log;
         this.textures = textures;
+        this.openSettings = openSettings;
         // Ya no compacta: más espacio para la lista con iconos y el editor de huesos.
         SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(860, 560), MaximumSize = new Vector2(1800, 1300) };
         Size = new Vector2(980, 640);

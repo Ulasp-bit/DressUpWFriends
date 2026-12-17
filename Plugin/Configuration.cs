@@ -14,6 +14,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Dirección del relay. Se puede cambiar por uno propio.</summary>
     public string RelayAddress { get; set; } = DefaultRelay;
 
+    /// <summary>Carpeta de la lista de Penumbra para los mods que te mandan (se puede cambiar en los ajustes).</summary>
+    public string PenumbraFolder { get; set; } = Mods.PenumbraFolder.Default;
+
     /// <summary>Qué le dejas cambiarte a tu pareja.</summary>
     public Permissions AllowPartner { get; set; } = Permissions.All;
 

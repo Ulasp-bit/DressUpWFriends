@@ -38,6 +38,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly Dresser dresser;
     private readonly Configuration config;
     private readonly PartnerLink link;
+    private readonly SettingsWindow settingsWindow;
     private readonly TemporaryMods temporaryMods;
 
     // Se llena en segundo plano; "volatile" para que el hilo de la UI vea el valor nuevo en cuanto esté listo.
@@ -76,13 +77,15 @@ public sealed class Plugin : IDalamudPlugin
         });
 
         mainWindow = new MainWindow(CheckDependencies, glamourer, penumbra, customizePlus, dresser, link, new RemoteDresser(link, customizePlus), () => catalogs, () => modCatalog, ReloadMods, LocalPlayerIndex,
-            idx => Objects[idx]?.Address ?? 0, new LookSaver(glamourer, penumbra, dresser, temporaryMods), Log, Textures);
+            idx => Objects[idx]?.Address ?? 0, new LookSaver(glamourer, penumbra, dresser, temporaryMods), Log, Textures, ToggleSettings);
         windows.AddWindow(mainWindow);
+        settingsWindow = new SettingsWindow(link);
+        windows.AddWindow(settingsWindow);
 
         PluginInterface.UiBuilder.Draw += windows.Draw;
         PluginInterface.UiBuilder.OpenMainUi += ToggleMainWindow;
-        // El engranaje de /xlplugins abre la misma ventana hasta que haya una de ajustes propia.
-        PluginInterface.UiBuilder.OpenConfigUi += ToggleMainWindow;
+        // El engranaje de /xlplugins abre la ventana de ajustes.
+        PluginInterface.UiBuilder.OpenConfigUi += ToggleSettings;
         Commands.AddHandler(Command, new CommandInfo((_, _) => ToggleMainWindow())
         {
             HelpMessage = "Open DressUpWFriends.",
@@ -122,6 +125,7 @@ public sealed class Plugin : IDalamudPlugin
     private static int? LocalPlayerIndex() => Objects.LocalPlayer?.ObjectIndex;
 
     private void ToggleMainWindow() => mainWindow.Toggle();
+    private void ToggleSettings() => settingsWindow.Toggle();
 
     // La sesión con la pareja se atiende en el hilo del juego (Glamourer, Penumbra y C+ se llaman desde aquí).
     private void OnFrameworkUpdate(IFramework _)
@@ -166,7 +170,7 @@ public sealed class Plugin : IDalamudPlugin
         temporaryMods.RemoveAll();
         ClientState.Logout -= OnLogout;
         Commands.RemoveHandler(Command);
-        PluginInterface.UiBuilder.OpenConfigUi -= ToggleMainWindow;
+        PluginInterface.UiBuilder.OpenConfigUi -= ToggleSettings;
         PluginInterface.UiBuilder.OpenMainUi -= ToggleMainWindow;
         PluginInterface.UiBuilder.Draw -= windows.Draw;
         windows.RemoveAllWindows();

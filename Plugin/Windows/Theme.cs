@@ -61,7 +61,7 @@ public static class Theme
         foreach (var (col, color) in Colors) ImGui.PushStyleColor(col, color);
         foreach (var (var, value) in Roundings) ImGui.PushStyleVar(var, value);
         // Margen alrededor de la ventana (tiene que ponerse antes de abrirla para que cuente).
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(16, 14));
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(16, 8));
         return (Colors.Length, Roundings.Length + 1);
     }
 
