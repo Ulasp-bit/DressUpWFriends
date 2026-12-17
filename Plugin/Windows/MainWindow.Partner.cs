@@ -97,7 +97,9 @@ public sealed partial class MainWindow
         ImGui.TextColored(Grey, FontAwesomeIcon.Lock.ToIconString());
         ImGui.PopFont();
         ImGui.SameLine();
-        ImGui.TextColored(Grey, "End-to-end encrypted: the relay never sees your name, world, location or look.");
+        ImGui.PushStyleColor(ImGuiCol.Text, Grey);
+        ImGui.TextWrapped("End-to-end encrypted: the relay never sees your name, world, location or look.");
+        ImGui.PopStyleColor();
 
         ImGui.Spacing();
         if (ImGui.TreeNode("Advanced###relayAdvanced"))
