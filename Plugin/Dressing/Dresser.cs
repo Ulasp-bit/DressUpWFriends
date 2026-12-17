@@ -1,4 +1,5 @@
 using DressUpWFriends.Plugin.Ipc;
+using DressUpWFriends.Plugin.Mods;
 using Glamourer.Api.Enums;
 using Penumbra.Api.Enums;
 
@@ -11,7 +12,7 @@ public readonly record struct ActionResult(string Message, bool IsError);
 /// Viste a un personaje con Glamourer (y mods de Penumbra activados temporalmente), recordando cómo
 /// estaba antes del primer cambio para poder volver exactamente a ese estado.
 /// </summary>
-public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, CustomizePlusIpc customizePlus)
+public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, CustomizePlusIpc customizePlus) : IDresser
 {
     private readonly OutfitSnapshot snapshot = new();
 
@@ -21,7 +22,16 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
     /// <summary>Mods que activamos (por carpeta), para mostrarlos como puestos.</summary>
     private readonly HashSet<string> activeMods = [];
 
-    public bool IsModActive(string modDirectory) => activeMods.Contains(modDirectory);
+    public bool IsModActive(string modDirectory) => activeMods.Contains(modDirectory) || wornPacks.ContainsKey(modDirectory);
+
+    /// <summary>Tus mods que activamos, con las opciones (null = las que ya tenías): para mandarlos a la pareja.</summary>
+    private readonly Dictionary<string, (ModRef Mod, IReadOnlyDictionary<string, IReadOnlyList<string>>? Options)> ownMods = [];
+
+    /// <summary>Mods que te mandó tu pareja (archivos montados como mod temporal), por carpeta del mod.</summary>
+    private readonly Dictionary<string, (Guid Collection, ModPack Pack)> wornPacks = [];
+
+    public IReadOnlyCollection<(ModRef Mod, IReadOnlyDictionary<string, IReadOnlyList<string>>? Options)> OwnMods => ownMods.Values;
+    public IEnumerable<ModPack> WornPacks => wornPacks.Values.Select(w => w.Pack);
 
     /// <summary>Filas de tinte avanzado que cambiamos (al revertir, se devuelven al valor del juego).</summary>
     private readonly HashSet<MaterialRow> touchedRows = [];
@@ -35,12 +45,15 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
     /// <summary>El cuerpo que se está editando (perfil elegido + huesos cambiados), o null si no hay.</summary>
     private BodyEdit? body;
 
+    /// <summary>El cuerpo actual lo armó la pareja: se aplica tal cual aunque no tenga "cambios" propios.</summary>
+    private bool bodyFromPartner;
+
     /// <summary>Perfil de C+ elegido (null = tu propio look) y tamaño general, para mostrarlos en la UI.</summary>
     public Guid? BodyProfileId { get; private set; }
     public float BodyScale { get; private set; } = 1f;
     public bool HasBodyChanges => bodyIndex is not null;
 
-    public bool HasChanges => snapshot.HasChanges || modCollections.Count > 0 || touchedRows.Count > 0 || bodyIndex is not null;
+    public bool HasChanges => snapshot.HasChanges || modCollections.Count > 0 || wornPacks.Count > 0 || touchedRows.Count > 0 || bodyIndex is not null;
 
     public ActionResult Dress(int objectIndex, EquipSlot slot, ulong itemId, byte dye1, byte dye2)
     {
@@ -51,9 +64,17 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         return new ActionResult(GlamourerIpc.Describe(ec), ec is not (GlamourerApiEc.Success or GlamourerApiEc.NothingDone));
     }
 
+    public ActionResult Dye(int objectIndex, EquipSlot slot, ulong itemId, byte dye1, byte dye2) =>
+        Dress(objectIndex, slot, itemId, dye1, dye2);
+
     /// <summary>Activa el mod temporalmente (con las opciones dadas, o las del jugador) y pone la prenda que ese mod cambia.</summary>
     public ActionResult DressWithMod(int objectIndex, EquipSlot slot, ModRef mod, ulong itemId, byte dye1, byte dye2,
-        ModOptionSelection? options = null)
+        ModOptionSelection? options = null) =>
+        DressWithMod(objectIndex, slot, mod, itemId, dye1, dye2, options?.ToSettings());
+
+    /// <summary>Igual, con las opciones como datos (así llegan las de la pareja). null = las del jugador.</summary>
+    public ActionResult DressWithMod(int objectIndex, EquipSlot slot, ModRef mod, ulong itemId, byte dye1, byte dye2,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? options)
     {
         if (!snapshot.BeforeChange(() => glamourer.CaptureState(objectIndex)))
             return new ActionResult("Could not save your current look, so nothing was changed.", true);
@@ -64,6 +85,38 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         // Si la prenda ya estaba puesta, Glamourer no redibuja: hay que hacerlo para cargar los archivos del mod.
         penumbra.Redraw(objectIndex);
         return result.IsError ? result : new ActionResult($"Wearing it with \"{mod.Name}\".", false);
+    }
+
+    /// <summary>
+    /// Te pone un mod que te mandó tu pareja: monta sus archivos (ya descargados y verificados) en tu
+    /// colección y, si viene una prenda, te la pone. Sin prenda solo se cambian los archivos (otras opciones).
+    /// </summary>
+    public ActionResult WearPack(int objectIndex, ModPack pack, Dictionary<string, string> redirections,
+        (EquipSlot Slot, ulong ItemId, byte Dye1, byte Dye2)? item)
+    {
+        if (!snapshot.BeforeChange(() => glamourer.CaptureState(objectIndex)))
+            return new ActionResult("Could not save your current look, so nothing was changed.", true);
+        if (penumbra.CollectionOf(objectIndex) is not { } collection)
+            return new ActionResult("Penumbra isn't ready.", true);
+
+        RemovePack(pack.Directory);
+        var ec = penumbra.AddFiles(PackTag(pack.Directory), collection, redirections);
+        if (ec is not (PenumbraApiEc.Success or PenumbraApiEc.NothingChanged))
+            return new ActionResult(PenumbraIpc.Describe(ec), true);
+        wornPacks[pack.Directory] = (collection, pack);
+
+        var result = item is { } i ? Dress(objectIndex, i.Slot, i.ItemId, i.Dye1, i.Dye2) : new ActionResult("", false);
+        penumbra.Redraw(objectIndex);
+        return result.IsError ? result : new ActionResult($"Wearing \"{pack.Name}\" from your partner.", false);
+    }
+
+    private static string PackTag(string directory) => $"DressUpWFriends: {directory}";
+
+    private void RemovePack(string directory)
+    {
+        if (!wornPacks.Remove(directory, out var worn)) return;
+        try { penumbra.RemoveFiles(PackTag(directory), worn.Collection); }
+        catch (Exception) { /* Penumbra descargado */ }
     }
 
     public ActionResult RevertAll(int objectIndex)
@@ -96,7 +149,10 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
     }
 
     /// <summary>Cambia las opciones de un mod (lo activa temporalmente si no lo estaba) y redibuja.</summary>
-    public ActionResult ChangeModOptions(int objectIndex, ModRef mod, ModOptionSelection options)
+    public ActionResult ChangeModOptions(int objectIndex, ModRef mod, ModOptionSelection options) =>
+        ChangeModOptions(objectIndex, mod, options.ToSettings());
+
+    public ActionResult ChangeModOptions(int objectIndex, ModRef mod, IReadOnlyDictionary<string, IReadOnlyList<string>> options)
     {
         if (!snapshot.BeforeChange(() => glamourer.CaptureState(objectIndex)))
             return new ActionResult("Could not save your current look, so nothing was changed.", true);
@@ -152,6 +208,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
                     if (baseProfile is null) return new ActionResult(CustomizePlusIpc.Describe(CustomizePlusIpc.ProfileNotFound), true);
                 }
                 body = BodyEdit.FromProfile(baseProfile);
+                bodyFromPartner = false;
                 BodyProfileId = profileId;
             }
             BodyScale = BodyProfile.ClampScale(scale);
@@ -179,6 +236,24 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         }
     }
 
+    /// <summary>Se pone el perfil de C+ que armó la pareja (con sus huesos y tamaño ya incluidos).</summary>
+    public ActionResult SetBodyFromPartner(int objectIndex, string profileJson)
+    {
+        try
+        {
+            CaptureOriginalBody(objectIndex);
+            body = BodyEdit.FromProfile(profileJson);
+            bodyFromPartner = true;
+            BodyProfileId = null;
+            BodyScale = 1f;
+            return ApplyBody(objectIndex, "Your partner changed your body.");
+        }
+        catch (Exception)
+        {
+            return new ActionResult("Customize+ isn't available.", true);
+        }
+    }
+
     /// <summary>Devuelve un hueso al valor del perfil elegido.</summary>
     public ActionResult ResetBone(int objectIndex, string bone, bool mirror)
     {
@@ -199,6 +274,14 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
 
     public bool IsBoneChanged(string bone) => body?.IsChanged(bone) ?? false;
 
+    /// <summary>El perfil temporal de C+ que tenemos puesto (lo que se le manda a la pareja), o null.</summary>
+    public string? CurrentBodyJson => bodyIndex is not null && body is not null
+        ? BodyProfile.WithOverallScale(body.ToJson(), BodyScale)
+        : null;
+
+    /// <summary>Mods que activamos temporalmente (por carpeta).</summary>
+    public IReadOnlyCollection<string> ActiveMods => activeMods;
+
     /// <summary>Quita nuestro perfil temporal de C+: vuelve tu perfil normal.</summary>
     public ActionResult ResetBody() =>
         ResetBodyProfile() ? new ActionResult("Back to your own body.", false) : new ActionResult("Nothing to reset.", false);
@@ -212,7 +295,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
     private ActionResult ApplyBody(int objectIndex, string message)
     {
         // Sin perfil elegido, tamaño normal y sin huesos cambiados: es tu cuerpo de siempre.
-        if (BodyProfileId is null && Math.Abs(BodyScale - 1f) < 0.001f && body is { HasChanges: false })
+        if (!bodyFromPartner && BodyProfileId is null && Math.Abs(BodyScale - 1f) < 0.001f && body is { HasChanges: false })
         {
             if (bodyIndex is { } index)
             {
@@ -233,6 +316,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         BodyProfileId = null;
         BodyScale = 1f;
         body = null;
+        bodyFromPartner = false;
         bodyOriginal = null;
         if (bodyIndex is not { } index) return false;
         bodyIndex = null;
@@ -241,13 +325,15 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         return true;
     }
 
-    private ActionResult? EnableMod(int objectIndex, ModRef mod, ModOptionSelection? options)
+    private ActionResult? EnableMod(int objectIndex, ModRef mod, IReadOnlyDictionary<string, IReadOnlyList<string>>? options)
     {
-        var (ec, collection) = penumbra.EnableTemporarily(objectIndex, mod.Directory, options?.ToSettings());
+        var (ec, collection) = penumbra.EnableTemporarily(objectIndex, mod.Directory, options);
         if (ec is not (PenumbraApiEc.Success or PenumbraApiEc.NothingChanged))
             return new ActionResult(PenumbraIpc.Describe(ec), true);
         modCollections.Add(collection);
         activeMods.Add(mod.Directory);
+        ownMods[mod.Directory] = (mod, options);
+        RemovePack(mod.Directory); // tu propio mod reemplaza al que te mandaron con la misma carpeta
         return null;
     }
 
@@ -261,7 +347,9 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
 
     private bool RemoveTemporaryMods()
     {
-        if (modCollections.Count == 0) return false;
+        var hadPacks = wornPacks.Count > 0;
+        foreach (var directory in wornPacks.Keys.ToList()) RemovePack(directory);
+        if (modCollections.Count == 0) return hadPacks;
         foreach (var collection in modCollections)
         {
             try { penumbra.RemoveOurTemporaryMods(collection); }
@@ -269,6 +357,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         }
         modCollections.Clear();
         activeMods.Clear();
+        ownMods.Clear();
         return true;
     }
 }

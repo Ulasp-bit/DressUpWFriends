@@ -16,6 +16,8 @@
     <!-- APIs oficiales que publican Penumbra y Glamourer (Customize+ no tiene: se usa IPC directo). -->
     <PackageReference Include="Penumbra.Api" Version="5.19.2" />
     <PackageReference Include="Glamourer.Api" Version="2.8.2" />
+    <!-- Cliente para hablar con el relay (el mismo protocolo que usa el servidor). -->
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>

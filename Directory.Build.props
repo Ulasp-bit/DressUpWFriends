@@ -1,0 +1,7 @@
+<Project>
+  <!-- Que los binarios no lleven rutas de la PC donde se compilaron. -->
+  <PropertyGroup>
+    <PathMap>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)'))=/_/</PathMap>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+</Project>

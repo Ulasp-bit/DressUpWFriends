@@ -29,6 +29,8 @@ public sealed class CustomizePlusIpc(IDalamudPluginInterface pi)
         pi.GetIpcSubscriber<ushort, (int, Guid?)>("CustomizePlus.Profile.GetActiveProfileIdOnCharacter");
     private readonly ICallGateSubscriber<ushort, string, (int, Guid?)> setTemporaryProfile =
         pi.GetIpcSubscriber<ushort, string, (int, Guid?)>("CustomizePlus.Profile.SetTemporaryProfileOnCharacter");
+    private readonly ICallGateSubscriber<Guid, int> deleteTemporaryProfileById =
+        pi.GetIpcSubscriber<Guid, int>("CustomizePlus.Profile.DeleteTemporaryProfileByUniqueId");
     private readonly ICallGateSubscriber<ushort, int> deleteTemporaryProfile =
         pi.GetIpcSubscriber<ushort, int>("CustomizePlus.Profile.DeleteTemporaryProfileOnCharacter");
 
@@ -60,8 +62,13 @@ public sealed class CustomizePlusIpc(IDalamudPluginInterface pi)
     }
 
     /// <summary>Pone un perfil temporal en el personaje (reemplaza el temporal anterior). Devuelve el código.</summary>
-    public int SetTemporaryProfile(int objectIndex, string profileJson) =>
-        setTemporaryProfile.InvokeFunc((ushort)objectIndex, profileJson).Item1;
+    public int SetTemporaryProfile(int objectIndex, string profileJson) => SetTemporaryProfileWithId(objectIndex, profileJson).Code;
+
+    /// <summary>Igual, devolviendo también el id del perfil temporal (para borrarlo aunque el personaje ya no esté).</summary>
+    public (int Code, Guid? Id) SetTemporaryProfileWithId(int objectIndex, string profileJson) =>
+        setTemporaryProfile.InvokeFunc((ushort)objectIndex, profileJson);
+
+    public int DeleteTemporaryProfile(Guid id) => deleteTemporaryProfileById.InvokeFunc(id);
 
     /// <summary>Quita el perfil temporal del personaje; vuelve a verse con su perfil normal.</summary>
     public int DeleteTemporaryProfile(int objectIndex) => deleteTemporaryProfile.InvokeFunc((ushort)objectIndex);

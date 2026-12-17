@@ -34,6 +34,29 @@ public sealed class PenumbraIpc(IDalamudPluginInterface pi)
     private readonly SetTemporaryModSettingsPlayer setTemporaryModSettings = new(pi);
     private readonly RemoveAllTemporaryModSettings removeAllTemporaryModSettings = new(pi);
     private readonly RedrawObject redrawObject = new(pi);
+    private readonly GetModDirectory getModDirectory = new(pi);
+    private readonly AddTemporaryMod addTemporaryMod = new(pi);
+    private readonly RemoveTemporaryMod removeTemporaryMod = new(pi);
+
+    /// <summary>Carpeta donde Penumbra guarda los mods.</summary>
+    public string ModRoot() => getModDirectory.Invoke();
+
+    /// <summary>La colección que usa el personaje (en tu pantalla), o null.</summary>
+    public Guid? CollectionOf(int objectIndex)
+    {
+        var (valid, _, collection) = getCollectionForObject.Invoke(objectIndex);
+        return valid ? collection.Id : null;
+    }
+
+    /// <summary>
+    /// Monta archivos como un mod temporal en una colección (ruta del juego → archivo en tu PC, o ruta
+    /// del juego para los swaps). No instala nada: desaparece al quitarlo o al cerrar el juego.
+    /// </summary>
+    public PenumbraApiEc AddFiles(string tag, Guid collection, Dictionary<string, string> redirections) =>
+        addTemporaryMod.Invoke(tag, collection, redirections, string.Empty, Priority);
+
+    public PenumbraApiEc RemoveFiles(string tag, Guid collection) =>
+        removeTemporaryMod.Invoke(tag, collection, Priority);
 
     public IpcStatus Check()
     {

@@ -28,6 +28,8 @@ public sealed class GlamourerIpc(IDalamudPluginInterface pi)
     private readonly GetStateBase64 getStateBase64 = new(pi);
     private readonly ApplyState applyState = new(pi);
     private readonly SetItem setItem = new(pi);
+    private readonly RevertState revertState = new(pi);
+    private readonly RevertStateName revertStateName = new(pi);
 
     public IpcStatus Check()
     {
@@ -88,6 +90,24 @@ public sealed class GlamourerIpc(IDalamudPluginInterface pi)
     /// </summary>
     public GlamourerApiEc RestoreState(int objectIndex, string base64State) =>
         applyState.Invoke(base64State, objectIndex, Key, ApplyFlag.Once | ApplyFlag.Equipment);
+
+    /// <summary>
+    /// Reflejo de la pareja: en NUESTRA pantalla, pone en su personaje el estado completo que ella ve
+    /// (equipo, tintes y apariencia). Solo lo vemos nosotros.
+    /// </summary>
+    public GlamourerApiEc ApplyMirror(int objectIndex, string base64State) =>
+        applyState.Invoke(base64State, objectIndex, Key, ApplyFlag.Once | ApplyFlag.Equipment | ApplyFlag.Customization);
+
+    /// <summary>
+    /// Quita el reflejo de la pareja en nuestra pantalla. Aquí sí sirve RevertState: antes de la sesión,
+    /// en nuestra pantalla su personaje no tenía nada de Glamourer.
+    /// </summary>
+    public GlamourerApiEc RemoveMirror(int objectIndex) =>
+        revertState.Invoke(objectIndex, Key, ApplyFlag.Equipment | ApplyFlag.Customization);
+
+    /// <summary>Igual que <see cref="RemoveMirror"/>, por nombre (si la pareja ya no está cerca). El nombre no sale de tu PC.</summary>
+    public GlamourerApiEc RemoveMirror(string playerName) =>
+        revertStateName.Invoke(playerName, Key, ApplyFlag.Equipment | ApplyFlag.Customization);
 
     /// <summary>Mensaje en inglés para el jugador.</summary>
     public static string Describe(GlamourerApiEc ec) => ec switch

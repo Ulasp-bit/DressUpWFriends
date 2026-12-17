@@ -5,6 +5,9 @@ using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 using DressUpWFriends.Plugin.Dressing;
 using DressUpWFriends.Plugin.Ipc;
+using DressUpWFriends.Plugin.Mods;
+using DressUpWFriends.Plugin.Network;
+using Dalamud.Game.ClientState.Objects.SubKinds;
 using DressUpWFriends.Plugin.Windows;
 
 namespace DressUpWFriends.Plugin;
@@ -23,6 +26,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] private static IDataManager Data { get; set; } = null!;
     [PluginService] private static IObjectTable Objects { get; set; } = null!;
     [PluginService] private static IClientState ClientState { get; set; } = null!;
+    [PluginService] private static IFramework Framework { get; set; } = null!;
 
     private readonly WindowSystem windows = new("DressUpWFriends");
     private readonly MainWindow mainWindow;
@@ -31,6 +35,8 @@ public sealed class Plugin : IDalamudPlugin
     private readonly GlamourerIpc glamourer;
     private readonly CustomizePlusIpc customizePlus;
     private readonly Dresser dresser;
+    private readonly Configuration config;
+    private readonly PartnerLink link;
 
     // Se llena en segundo plano; "volatile" para que el hilo de la UI vea el valor nuevo en cuanto esté listo.
     private volatile Catalogs? catalogs;
@@ -43,6 +49,11 @@ public sealed class Plugin : IDalamudPlugin
         glamourer = new GlamourerIpc(PluginInterface);
         customizePlus = new CustomizePlusIpc(PluginInterface);
         dresser = new Dresser(glamourer, penumbra, customizePlus);
+        config = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+        var fileStore = new FileStore(Path.Combine(PluginInterface.GetPluginConfigDirectory(), "files"));
+        link = new PartnerLink(config, () => PluginInterface.SavePluginConfig(config), glamourer, customizePlus, dresser, penumbra, fileStore, Log,
+            LocalPlayer, NearbyPlayers);
+        Framework.Update += OnFrameworkUpdate;
         ClientState.Logout += OnLogout;
 
         // La hoja de objetos del juego es grande: cargarla sin congelar el juego.
@@ -61,7 +72,7 @@ public sealed class Plugin : IDalamudPlugin
             }
         });
 
-        mainWindow = new MainWindow(CheckDependencies, glamourer, penumbra, customizePlus, dresser, () => catalogs, () => modCatalog, ReloadMods, LocalPlayerIndex,
+        mainWindow = new MainWindow(CheckDependencies, glamourer, penumbra, customizePlus, dresser, link, new RemoteDresser(link, customizePlus), () => catalogs, () => modCatalog, ReloadMods, LocalPlayerIndex,
             idx => Objects[idx]?.Address ?? 0);
         windows.AddWindow(mainWindow);
 
@@ -109,11 +120,39 @@ public sealed class Plugin : IDalamudPlugin
 
     private void ToggleMainWindow() => mainWindow.Toggle();
 
+    // La sesión con la pareja se atiende en el hilo del juego (Glamourer, Penumbra y C+ se llaman desde aquí).
+    private void OnFrameworkUpdate(IFramework _)
+    {
+        try { link.Tick(); }
+        catch (Exception e) { Log.Warning(e, "Partner session error."); }
+    }
+
+    /// <summary>Tu personaje (solo en tu PC: el nombre nunca se manda, solo una etiqueta cifrada de la sesión).</summary>
+    private static NearbyPlayer? LocalPlayer() =>
+        Objects.LocalPlayer is { } me ? ToNearby(me) : null;
+
+    private static IEnumerable<NearbyPlayer> NearbyPlayers()
+    {
+        var me = Objects.LocalPlayer?.Address ?? 0;
+        foreach (var obj in Objects)
+            if (obj is IPlayerCharacter player && player.Address != me)
+                yield return ToNearby(player);
+    }
+
+    private static NearbyPlayer ToNearby(IPlayerCharacter p) =>
+        new(p.ObjectIndex, p.Address, p.Name.TextValue, (ushort)p.HomeWorld.RowId);
+
     // Al cerrar sesión: quitar los mods temporales y olvidar la foto (el siguiente personaje no debe recibirla).
-    private void OnLogout(int type, int code) => dresser.Cleanup();
+    private void OnLogout(int type, int code)
+    {
+        link.Leave();
+        dresser.Cleanup();
+    }
 
     public void Dispose()
     {
+        Framework.Update -= OnFrameworkUpdate;
+        link.Dispose();
         mainWindow.Shutdown();
         // Sin esto, los mods activados temporalmente seguirían activos hasta reiniciar el juego.
         dresser.Cleanup();

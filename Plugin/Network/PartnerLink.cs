@@ -1,0 +1,643 @@
+using Dalamud.Plugin.Services;
+using DressUpWFriends.Plugin.Dressing;
+using DressUpWFriends.Plugin.Ipc;
+using DressUpWFriends.Plugin.Mods;
+using Penumbra.Api.Enums;
+using Newtonsoft.Json.Linq;
+
+namespace DressUpWFriends.Plugin.Network;
+
+/// <summary>Un jugador cercano (solo se usa en tu PC, para encontrar a tu pareja).</summary>
+public readonly record struct NearbyPlayer(int Index, nint Address, string Name, ushort WorldId);
+
+/// <summary>Lo que tu pareja lleva puesto, según ella (lo que se refleja en tu pantalla).</summary>
+public sealed record PartnerLook(string? Glamour, string? Body, IReadOnlyCollection<string> ActiveMods, bool HasChanges,
+    IReadOnlyList<ModPack> Packs)
+{
+    public const int MaxPacks = 32;
+    public static PartnerLook Empty { get; } = new(null, null, [], false, []);
+}
+
+/// <summary>
+/// Todo lo de la sesión con la pareja, en el hilo del juego (se llama a <see cref="Tick"/> cada frame).
+///
+/// Orden de las cosas:
+/// 1. Se emparejan con el código y el canal queda cifrado (<see cref="PartnerSession"/>).
+/// 2. Cada uno compara el código de verificación y pulsa "Codes match". Hasta entonces no se manda
+///    nada sobre ti (ni tu etiqueta de identidad, ni tu look) y no se aceptan órdenes.
+/// 3. Con los dos confirmados: cada uno manda su etiqueta (para que el otro lo encuentre cerca sin
+///    saber su nombre), sus permisos y su look. Cada uno refleja al otro en su pantalla.
+/// 4. Las órdenes de la pareja se ejecutan solo si tus permisos lo permiten.
+/// Al terminar, se quita el reflejo de tu pantalla.
+/// </summary>
+public sealed class PartnerLink : IDisposable
+{
+    private static readonly TimeSpan LookInterval = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan SearchInterval = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan BodyInterval = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan RetryFilesInterval = TimeSpan.FromSeconds(5);
+
+    private readonly Configuration config;
+    private readonly Action saveConfig;
+    private readonly GlamourerIpc glamourer;
+    private readonly CustomizePlusIpc customizePlus;
+    private readonly Dresser dresser;
+    private readonly PenumbraIpc penumbra;
+    private readonly FileStore files;
+    private readonly IPluginLog log;
+    private readonly Func<NearbyPlayer?> localPlayer;
+    private readonly Func<IEnumerable<NearbyPlayer>> nearbyPlayers;
+    private readonly Func<string, PartnerSession> newSession;
+
+    private PartnerSession? session;
+    private bool wasConnected;
+    private bool partnerConfirmed;
+    private string? partnerTag;
+    private NearbyPlayer? partner;          // dónde está tu pareja en tu pantalla
+    private string? lastSentLook;
+    private DateTime nextLook, nextSearch, nextBody;
+    private BodyOp? pendingBody;
+    private bool mirrorDirty;
+    private (int Index, nint Address, string Name)? mirroredOn;
+    private Guid? mirroredBody;
+    private string? mirroredBodyJson;
+    private readonly Queue<(string Text, bool IsError)> results = new();
+
+    // Mods con archivos (fase 3)
+    private FileTransfers? transfers;
+    private volatile bool fileArrived;
+    private bool packsDirty;
+    private DateTime nextFileRetry;
+    private readonly List<ModOp> waitingForFiles = [];                         // órdenes de tu pareja esperando archivos
+    private readonly List<(Task<ModPack> Pack, ModOp Op)> preparing = [];       // tus órdenes mientras se calculan los archivos
+    private readonly Dictionary<string, Task<ModPack>> ownPacks = [];           // tus mods puestos, ya calculados
+    private readonly Dictionary<string, (Guid Collection, string Signature)> mirroredPacks = [];
+
+    public PartnerLink(Configuration config, Action saveConfig, GlamourerIpc glamourer, CustomizePlusIpc customizePlus,
+        Dresser dresser, PenumbraIpc penumbra, FileStore files, IPluginLog log, Func<NearbyPlayer?> localPlayer, Func<IEnumerable<NearbyPlayer>> nearbyPlayers,
+        Func<string, PartnerSession>? newSession = null)
+    {
+        this.config = config;
+        this.saveConfig = saveConfig;
+        this.glamourer = glamourer;
+        this.customizePlus = customizePlus;
+        this.dresser = dresser;
+        this.penumbra = penumbra;
+        this.files = files;
+        this.log = log;
+        this.localPlayer = localPlayer;
+        this.nearbyPlayers = nearbyPlayers;
+        this.newSession = newSession ?? (address => new PartnerSession(new SignalRRelayTransport(new Uri(address))));
+    }
+
+    public SessionState State => session?.State ?? SessionState.Offline;
+    public string? Code => session?.Code;
+    public string? VerificationCode => session?.VerificationCode;
+    public string? Notice => session?.Notice ?? setupError;
+    private string? setupError;
+
+    /// <summary>Tú confirmaste que los códigos coinciden.</summary>
+    public bool Confirmed { get; private set; }
+
+    /// <summary>Los dos confirmaron: ya se puede vestir.</summary>
+    public bool Ready => State == SessionState.Connected && Confirmed && partnerConfirmed;
+
+    /// <summary>Qué te deja cambiarle tu pareja.</summary>
+    public Permissions PartnerAllows { get; private set; } = Permissions.None;
+
+    /// <summary>Lo que tu pareja lleva puesto, según ella.</summary>
+    public PartnerLook PartnerLook { get; private set; } = PartnerLook.Empty;
+
+    /// <summary>Tu pareja en tu pantalla (índice en la tabla de objetos), o null si no está cerca.</summary>
+    public int? PartnerIndex => partner?.Index;
+
+    public Permissions MyPermissions => config.AllowPartner;
+
+    /// <summary>Dirección del relay (se guarda en la configuración).</summary>
+    public string RelayAddress
+    {
+        get => config.RelayAddress;
+        set
+        {
+            config.RelayAddress = value;
+            saveConfig();
+        }
+    }
+
+    public void Host() => Start(s => s.HostAsync());
+    public void Join(string code) => Start(s => s.JoinAsync(code));
+
+    public void Leave()
+    {
+        var current = session;
+        EndPartner();
+        if (current is not null) _ = Run(async () =>
+        {
+            await current.LeaveAsync();
+            await current.Transport.DisconnectAsync();
+        });
+    }
+
+    /// <summary>Confirmas que el código de verificación es el mismo que ve tu pareja.</summary>
+    public void Confirm()
+    {
+        if (State != SessionState.Connected || Confirmed || localPlayer() is not { } me) return;
+        if (session!.IdentityTag(me.Name, me.WorldId) is not { } tag) return;
+        Confirmed = true;
+        Send("ready", new JObject { ["tag"] = tag, ["allow"] = config.AllowPartner.ToJson() });
+        lastSentLook = null; // mandar el look en cuanto el otro también confirme
+    }
+
+    public void SetPermissions(Permissions permissions)
+    {
+        config.AllowPartner = permissions;
+        saveConfig();
+        if (Confirmed && State == SessionState.Connected) Send("allow", permissions.ToJson());
+    }
+
+    /// <summary>Manda una orden a la pareja (el RemoteDresser la arma). Los cambios de cuerpo se agrupan.</summary>
+    public ActionResult SendOp(PartnerOp op)
+    {
+        if (!Ready) return new ActionResult("You're not connected to your partner.", true);
+        var name = PartnerOpCodec.OpName(op);
+        if (!PartnerAllows.Allows(name)) return new ActionResult("Your partner doesn't allow that.", true);
+        if (op is BodyOp { ProfileJson: not null } body)
+        {
+            pendingBody = body; // al arrastrar un hueso llegan muchos: se manda el último cada 100 ms
+            return new ActionResult("Sent to your partner.", false);
+        }
+        pendingBody = null;
+        Send("op", PartnerOpCodec.Encode(op));
+        return new ActionResult("Sent to your partner.", false);
+    }
+
+    /// <summary>
+    /// Manda un mod tuyo a la pareja: primero se calculan (en otro hilo) los archivos que usa con esas
+    /// opciones; la orden sale cuando están listos y la pareja pide los que no tenga.
+    /// </summary>
+    public ActionResult SendMod(ModOp op)
+    {
+        if (!Ready) return new ActionResult("You're not connected to your partner.", true);
+        if (!PartnerAllows.Allows(PartnerOpCodec.OpName(op))) return new ActionResult("Your partner doesn't allow that.", true);
+        string root;
+        IReadOnlyDictionary<string, IReadOnlyList<string>> options;
+        try
+        {
+            root = penumbra.ModRoot();
+            options = op.Options ?? MyCurrentOptions(op.Directory);
+        }
+        catch (Exception)
+        {
+            return new ActionResult("Penumbra isn't available.", true);
+        }
+        preparing.RemoveAll(p => p.Op.Directory == op.Directory);
+        preparing.Add((Task.Run(() => files.BuildPack(root, op.Directory, op.Name, options)), op with { Options = options }));
+        return new ActionResult($"Preparing \"{op.Name}\" for your partner...", false);
+    }
+
+    /// <summary>Lo que falta por recibir y lo que se está mandando, para mostrarlo.</summary>
+    public (int Files, long Bytes, int Sending, bool LimitReached) TransferStatus =>
+        transfers is { } t ? (t.Pending.Files, t.Pending.Bytes, t.Uploading, t.LimitReached) : (0, 0, 0, false);
+
+    private IReadOnlyDictionary<string, IReadOnlyList<string>> MyCurrentOptions(string directory) =>
+        localPlayer() is { } me && penumbra.GetOptions(me.Index, directory) is { } selection
+            ? selection.ToSettings()
+            : new Dictionary<string, IReadOnlyList<string>>();
+
+    /// <summary>Lo que respondió la pareja a tus órdenes, para mostrarlo.</summary>
+    public bool TryTakeResult(out (string Text, bool IsError) result) => results.TryDequeue(out result);
+
+    public void Tick()
+    {
+        if (session is null) return;
+        if (session.State != SessionState.Connected)
+        {
+            if (wasConnected)
+            {
+                // La pareja se fue o se cortó: quitar el reflejo y cerrar la conexión con el relay.
+                EndPartner();
+                var ended = session;
+                _ = Run(() => ended.Transport.DisconnectAsync());
+            }
+            return;
+        }
+        wasConnected = true;
+
+        while (session.TryReceive(out var message)) Handle(message);
+        if (!Ready) return;
+
+        if (transfers is null && session.Transport is IBlobTransport blobs)
+        {
+            var current = session;
+            transfers = new FileTransfers(blobs, current.SendAsync, files, (e, m) => log.Warning(e, m));
+            transfers.FileArrived += () => fileArrived = true;
+        }
+        TickFiles();
+
+        var now = DateTime.UtcNow;
+        if (now >= nextSearch) { nextSearch = now + SearchInterval; FindPartner(); }
+        if (now >= nextLook) { nextLook = now + LookInterval; SendLookIfChanged(); }
+        if (pendingBody is { } body && now >= nextBody)
+        {
+            nextBody = now + BodyInterval;
+            pendingBody = null;
+            Send("op", PartnerOpCodec.Encode(body));
+        }
+        if (mirrorDirty) ApplyMirror();
+        else if (packsDirty && partner is { } p && mirroredOn is not null)
+        {
+            packsDirty = false;
+            MirrorPacks(p);
+        }
+    }
+
+    private void Start(Func<PartnerSession, Task> action)
+    {
+        if (State != SessionState.Offline) return;
+        EndPartner();
+        if (session is { } old)
+        {
+            old.Dispose();
+            if (old.Transport is IAsyncDisposable disposable) _ = Run(() => disposable.DisposeAsync().AsTask());
+        }
+        setupError = null;
+        if (!Uri.TryCreate(config.RelayAddress, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+        {
+            session = null;
+            setupError = "The relay address must start with https://.";
+            return;
+        }
+        session = newSession(uri.ToString());
+        _ = Run(() => action(session));
+    }
+
+    private void Handle(SessionMessage message)
+    {
+        switch (message.Type)
+        {
+            case "ready":
+                partnerTag = message.Data["tag"]?.Value<string>();
+                PartnerAllows = Permissions.FromJson(message.Data["allow"] as JObject);
+                partnerConfirmed = partnerTag is not null;
+                lastSentLook = null;
+                nextSearch = DateTime.MinValue;
+                break;
+            case "allow" when partnerConfirmed:
+                PartnerAllows = Permissions.FromJson(message.Data);
+                break;
+            case "look" when Ready:
+                PartnerLook = ReadLook(message.Data);
+                mirrorDirty = true;
+                break;
+            case "op" when Ready:
+                RunOp(message.Data);
+                break;
+            case "need" when Ready:
+                transfers?.OnNeed(message.Data);
+                break;
+            case "file" when Ready:
+                transfers?.OnFile(message.Data);
+                break;
+            case "result" when Ready:
+                results.Enqueue((message.Data["text"]?.Value<string>() ?? "", message.Data["error"]?.Value<bool>() ?? false));
+                while (results.Count > 20) results.Dequeue();
+                break;
+            // Antes de confirmar (o tipos desconocidos): se ignora.
+        }
+    }
+
+    /// <summary>Una orden de la pareja: se valida, se comprueba el permiso y se aplica en ti.</summary>
+    private void RunOp(JObject data)
+    {
+        var op = PartnerOpCodec.Decode(data);
+        if (op is null)
+        {
+            Reply("That change couldn't be read.", true);
+            return;
+        }
+        if (!config.AllowPartner.Allows(PartnerOpCodec.OpName(op)))
+        {
+            Reply("Your partner doesn't allow that.", true);
+            return;
+        }
+        if (localPlayer() is not { } me)
+        {
+            Reply("Your partner isn't in the game right now.", true);
+            return;
+        }
+
+        var index = me.Index;
+        if (op is ModOp { Pack: { } pack } withFiles)
+        {
+            var missing = files.Missing(pack);
+            if (missing.Count == 0)
+            {
+                WearFromPartner(withFiles, index);
+                return;
+            }
+            waitingForFiles.RemoveAll(w => w.Directory == withFiles.Directory);
+            waitingForFiles.Add(withFiles);
+            transfers?.Request(missing);
+            Reply($"Receiving \"{withFiles.Name}\" ({Megabytes(missing.Sum(m => m.Size))})...", false);
+            return;
+        }
+
+        var result = op switch
+        {
+            DressOp d => d.DyeOnly ? dresser.Dye(index, d.Slot, d.ItemId, d.Dye1, d.Dye2) : dresser.Dress(index, d.Slot, d.ItemId, d.Dye1, d.Dye2),
+            ModOp { OptionsOnly: true } m => dresser.ChangeModOptions(index, new ModRef(m.Directory, m.Name), m.Options ?? new Dictionary<string, IReadOnlyList<string>>()),
+            ModOp m => dresser.DressWithMod(index, m.Slot, new ModRef(m.Directory, m.Name), m.ItemId, m.Dye1, m.Dye2, m.Options),
+            AdvancedDyesOp a => dresser.SetAdvancedDyes(index, a.Rows, a.Legacy),
+            ResetDyesOp r => dresser.ResetAdvancedDyes(index, r.Rows),
+            BodyOp { ProfileJson: { } json } => dresser.SetBodyFromPartner(index, json),
+            BodyOp => dresser.ResetBody(),
+            RevertOp => dresser.RevertAll(index),
+            _ => new ActionResult("Unknown change.", true),
+        };
+        Reply(result.Message, result.IsError);
+        nextLook = DateTime.MinValue; // que vea el cambio cuanto antes
+    }
+
+    private void Reply(string text, bool error) => Send("result", new JObject { ["text"] = text, ["error"] = error });
+
+    /// <summary>Le manda a la pareja cómo te ves ahora (solo si cambió).</summary>
+    private void SendLookIfChanged()
+    {
+        if (localPlayer() is not { } me) return;
+        string? glamour;
+        string? body;
+        try
+        {
+            glamour = glamourer.CaptureState(me.Index);
+            body = dresser.CurrentBodyJson ?? customizePlus.GetActiveProfileJson(me.Index);
+        }
+        catch (Exception)
+        {
+            return; // Glamourer o C+ no disponibles por ahora
+        }
+
+        var look = new JObject
+        {
+            ["glamour"] = glamour,
+            ["body"] = body,
+            ["mods"] = new JArray(dresser.ActiveMods),
+            ["packs"] = new JArray(MyPacks().Select(p => p.ToJson())),
+            ["changes"] = dresser.HasChanges,
+        };
+        var text = look.ToString();
+        if (text == lastSentLook) return;
+        lastSentLook = text;
+        Send("look", look);
+    }
+
+    private static PartnerLook ReadLook(JObject data)
+    {
+        static string? Text(JToken? t, int max) => t?.Type == JTokenType.String && t.Value<string>() is { } s && s.Length <= max ? s : null;
+        var mods = data["mods"] is JArray list
+            ? list.Where(m => m.Type == JTokenType.String).Select(m => m.Value<string>()!).Take(256).ToList()
+            : [];
+        var packs = data["packs"] is JArray packList
+            ? packList.Take(PartnerLook.MaxPacks).Select(ModPack.FromJson).OfType<ModPack>().DistinctBy(p => p.Directory).ToList()
+            : [];
+        return new PartnerLook(
+            Text(data["glamour"], 64 * 1024),
+            Text(data["body"], PartnerOpCodec.MaxProfileChars),
+            mods,
+            data["changes"]?.Type == JTokenType.Boolean && data["changes"]!.Value<bool>(),
+            packs);
+    }
+
+    /// <summary>Busca a la pareja entre los jugadores cercanos comparando etiquetas (nunca nombres por la red).</summary>
+    private void FindPartner()
+    {
+        if (partnerTag is null || session is null) return;
+        NearbyPlayer? found = null;
+        foreach (var player in nearbyPlayers())
+        {
+            if (session.IdentityTag(player.Name, player.WorldId) == partnerTag)
+            {
+                found = player;
+                break;
+            }
+        }
+        if (found?.Address != partner?.Address) mirrorDirty = true;
+        partner = found;
+    }
+
+    /// <summary>En tu pantalla, pone en tu pareja el look que ella ve.</summary>
+    private void ApplyMirror()
+    {
+        mirrorDirty = false;
+        if (partner is not { } p) return;
+        if (mirroredOn is { } old && old.Address != p.Address) RemoveMirror();
+
+        try
+        {
+            if (PartnerLook.Glamour is { } state) glamourer.ApplyMirror(p.Index, state);
+            if (PartnerLook.Body is { } body)
+            {
+                if (body != mirroredBodyJson || mirroredOn?.Address != p.Address)
+                {
+                    var (code, id) = customizePlus.SetTemporaryProfileWithId(p.Index, body);
+                    if (code == CustomizePlusIpc.Success) (mirroredBody, mirroredBodyJson) = (id, body);
+                }
+            }
+            else if (mirroredBody is { } bodyId)
+            {
+                customizePlus.DeleteTemporaryProfile(bodyId);
+                (mirroredBody, mirroredBodyJson) = (null, null);
+            }
+            mirroredOn = (p.Index, p.Address, p.Name);
+            MirrorPacks(p);
+        }
+        catch (Exception e)
+        {
+            log.Warning(e, "Could not show your partner's look.");
+        }
+    }
+
+    private void RemoveMirror()
+    {
+        try
+        {
+            if (mirroredOn is { } m)
+            {
+                // Si sigue en el mismo lugar, por índice; si no, por nombre (solo en tu PC).
+                if (partner?.Address == m.Address) glamourer.RemoveMirror(m.Index);
+                else glamourer.RemoveMirror(m.Name);
+            }
+            if (mirroredBody is { } id) customizePlus.DeleteTemporaryProfile(id);
+        }
+        catch (Exception) { /* Glamourer o C+ descargados: ya no hay reflejo */ }
+        foreach (var (directory, mounted) in mirroredPacks)
+            try { penumbra.RemoveFiles(MirrorTag(directory), mounted.Collection); } catch (Exception) { }
+        mirroredPacks.Clear();
+        mirroredOn = null;
+        mirroredBody = null;
+        mirroredBodyJson = null;
+    }
+
+    /// <summary>Termina todo lo de la pareja: quita el reflejo y olvida lo que se sabía de ella.</summary>
+    private void EndPartner()
+    {
+        RemoveMirror();
+        wasConnected = false;
+        Confirmed = false;
+        partnerConfirmed = false;
+        partnerTag = null;
+        partner = null;
+        PartnerAllows = Permissions.None;
+        PartnerLook = PartnerLook.Empty;
+        lastSentLook = null;
+        pendingBody = null;
+        results.Clear();
+        transfers?.Dispose();
+        transfers = null;
+        fileArrived = false;
+        waitingForFiles.Clear();
+        preparing.Clear();
+    }
+
+    // ---------------------------------------------------------------- Archivos de mods
+
+    private void TickFiles()
+    {
+        // Tus órdenes de mods: cuando los archivos están calculados, sale la orden.
+        for (var i = preparing.Count - 1; i >= 0; i--)
+        {
+            var (task, op) = preparing[i];
+            if (!task.IsCompleted) continue;
+            preparing.RemoveAt(i);
+            if (task.IsCompletedSuccessfully && task.Result.Files.Count + task.Result.Swaps.Count > 0)
+            {
+                Send("op", PartnerOpCodec.Encode(op with { Pack = task.Result }));
+                results.Enqueue(($"Sent \"{op.Name}\" to your partner ({Megabytes(task.Result.TotalBytes)}).", false));
+            }
+            else
+            {
+                if (task.Exception is { } e) log.Warning(e, "Could not prepare a mod for your partner.");
+                results.Enqueue(($"Couldn't read the files of \"{op.Name}\".", true));
+            }
+        }
+
+        var retry = DateTime.UtcNow >= nextFileRetry;
+        if (retry) nextFileRetry = DateTime.UtcNow + RetryFilesInterval;
+        if (!fileArrived && !retry) return;
+        fileArrived = false;
+
+        // Órdenes de tu pareja que esperaban archivos.
+        for (var i = waitingForFiles.Count - 1; i >= 0; i--)
+        {
+            var op = waitingForFiles[i];
+            var missing = files.Missing(op.Pack!);
+            if (missing.Count > 0)
+            {
+                if (retry) transfers?.Request(missing); // por si algo falló, se vuelve a pedir
+                continue;
+            }
+            waitingForFiles.RemoveAt(i);
+            if (localPlayer() is { } me) WearFromPartner(op, me.Index);
+        }
+        packsDirty = true;
+    }
+
+    private void WearFromPartner(ModOp op, int index)
+    {
+        if (files.Redirections(op.Pack!) is not { } redirections)
+        {
+            Reply("Some files of that mod are missing.", true);
+            return;
+        }
+        var result = dresser.WearPack(index, op.Pack!, redirections,
+            op.OptionsOnly ? null : (op.Slot, op.ItemId, op.Dye1, op.Dye2));
+        Reply(result.Message, result.IsError);
+        nextLook = DateTime.MinValue;
+    }
+
+    /// <summary>Los mods que llevas puestos con nuestro plugin, como paquetes (para que tu pareja los vea).</summary>
+    private IEnumerable<ModPack> MyPacks()
+    {
+        var packs = dresser.WornPacks.ToDictionary(p => p.Directory);
+        string? root = null;
+        foreach (var (mod, options) in dresser.OwnMods)
+        {
+            IReadOnlyDictionary<string, IReadOnlyList<string>> chosen;
+            try
+            {
+                root ??= penumbra.ModRoot();
+                chosen = options ?? MyCurrentOptions(mod.Directory);
+            }
+            catch (Exception)
+            {
+                continue;
+            }
+            var key = mod.Directory + "\n" + new JObject(chosen.Select(g => new JProperty(g.Key, new JArray(g.Value)))).ToString(Newtonsoft.Json.Formatting.None);
+            if (!ownPacks.TryGetValue(key, out var task))
+            {
+                var modRoot = root;
+                ownPacks[key] = task = Task.Run(() => files.BuildPack(modRoot, mod.Directory, mod.Name, chosen));
+            }
+            if (task.IsCompletedSuccessfully) packs[mod.Directory] = task.Result;
+        }
+        return packs.Values.Take(PartnerLook.MaxPacks);
+    }
+
+    private static string MirrorTag(string directory) => $"DressUpWFriends partner: {directory}";
+
+    /// <summary>En tu pantalla, monta en tu pareja los archivos de los mods que lleva (pide los que falten).</summary>
+    private void MirrorPacks(NearbyPlayer p)
+    {
+        Guid? collection;
+        try { collection = penumbra.CollectionOf(p.Index); }
+        catch (Exception) { return; }
+        if (collection is not { } target) return;
+
+        var wanted = PartnerLook.Packs.ToDictionary(pack => pack.Directory);
+        var changed = false;
+        foreach (var (directory, mounted) in mirroredPacks.ToList())
+        {
+            if (wanted.TryGetValue(directory, out var pack) && Signature(pack) == mounted.Signature && mounted.Collection == target) continue;
+            try { penumbra.RemoveFiles(MirrorTag(directory), mounted.Collection); } catch (Exception) { }
+            mirroredPacks.Remove(directory);
+            changed = true;
+        }
+        foreach (var pack in wanted.Values)
+        {
+            if (mirroredPacks.ContainsKey(pack.Directory)) continue;
+            if (files.Redirections(pack) is not { } redirections)
+            {
+                transfers?.Request(files.Missing(pack));
+                continue;
+            }
+            if (penumbra.AddFiles(MirrorTag(pack.Directory), target, redirections) is PenumbraApiEc.Success or PenumbraApiEc.NothingChanged)
+            {
+                mirroredPacks[pack.Directory] = (target, Signature(pack));
+                changed = true;
+            }
+        }
+        if (changed) penumbra.Redraw(p.Index);
+    }
+
+    private static string Signature(ModPack pack) => pack.ToJson().ToString(Newtonsoft.Json.Formatting.None);
+
+    private static string Megabytes(long bytes) => bytes < 1024 * 1024 ? $"{Math.Max(1, bytes / 1024)} KB" : $"{bytes / (1024.0 * 1024):0.#} MB";
+
+    private void Send(string type, JObject data)
+    {
+        var current = session;
+        if (current is null) return;
+        _ = Run(() => current.SendAsync(type, data));
+    }
+
+    private async Task Run(Func<Task> action)
+    {
+        try { await action(); }
+        catch (Exception e) { log.Debug(e, "Relay call failed."); }
+    }
+
+    public void Dispose()
+    {
+        Leave();
+        session?.Dispose();
+    }
+}

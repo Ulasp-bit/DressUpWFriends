@@ -4,6 +4,7 @@ using Dalamud.Interface;
 using Dalamud.Interface.Components;
 using Dalamud.Interface.Windowing;
 using DressUpWFriends.Plugin.Dressing;
+using DressUpWFriends.Plugin.Network;
 using DressUpWFriends.Plugin.Interop;
 using DressUpWFriends.Plugin.Ipc;
 using Glamourer.Api.Enums;
@@ -40,7 +41,16 @@ public sealed class MainWindow : Window
     private DateTime skeletonReadAt;
     private (string Bone, BoneTransform Value, bool Mirror)? pendingBone;
     private DateTime lastBoneApply;
-    private readonly Dresser dresser;
+    private readonly Dresser localDresser;
+    private readonly RemoteDresser remoteDresser;
+    private readonly PartnerLink link;
+
+    // A quién se viste: a ti (se aplica al momento) o a tu pareja (se le manda como orden).
+    private bool dressPartner;
+    private IDresser dresser => dressPartner ? remoteDresser : localDresser;
+    private DateTime nextPartnerRefresh;
+    private string joinCode = "";
+    private string? relayEdit;
     private readonly Func<Catalogs?> catalogs;
     private readonly Func<ModCatalog?> mods;
     private readonly Action reloadMods;
@@ -86,6 +96,8 @@ public sealed class MainWindow : Window
         PenumbraIpc penumbra,
         CustomizePlusIpc customizePlus,
         Dresser dresser,
+        PartnerLink link,
+        RemoteDresser remoteDresser,
         Func<Catalogs?> catalogs,
         Func<ModCatalog?> mods,
         Action reloadMods,
@@ -96,7 +108,9 @@ public sealed class MainWindow : Window
         this.glamourer = glamourer;
         this.penumbra = penumbra;
         this.customizePlus = customizePlus;
-        this.dresser = dresser;
+        localDresser = dresser;
+        this.link = link;
+        this.remoteDresser = remoteDresser;
         this.catalogs = catalogs;
         this.mods = mods;
         this.reloadMods = reloadMods;
@@ -119,6 +133,7 @@ public sealed class MainWindow : Window
     public override void Draw()
     {
         hoveredRow = null;
+        PartnerFrame();
         sideDyes = null;
         sideBody = null;
         // Toda la ventana más apretada, al estilo de Glamourer.
@@ -134,7 +149,7 @@ public sealed class MainWindow : Window
         finally
         {
             ImGui.PopStyleVar(3);
-            if (localPlayerIndex() is { } player) ApplyPendingDye(player);
+            if (TargetIndex() is { } player) ApplyPendingDye(player);
             UpdateHighlight();
         }
     }
@@ -145,6 +160,11 @@ public sealed class MainWindow : Window
         if (ImGui.BeginTabItem("Dress up"))
         {
             DrawDressUp();
+            ImGui.EndTabItem();
+        }
+        if (ImGui.BeginTabItem("Partner"))
+        {
+            DrawPartner();
             ImGui.EndTabItem();
         }
         if (ImGui.BeginTabItem("Status"))
@@ -165,9 +185,12 @@ public sealed class MainWindow : Window
             ImGui.TextColored(Grey, "Loading game data...");
             return;
         }
-        if (localPlayerIndex() is not { } index)
+        DrawTargetPicker();
+        if (TargetIndex() is not { } index)
         {
-            ImGui.TextColored(Grey, "Log in to a character first.");
+            ImGui.TextColored(Grey, dressPartner
+                ? "Your partner isn't nearby. Stand close to each other to dress them."
+                : "Log in to a character first.");
             return;
         }
 
@@ -191,7 +214,7 @@ public sealed class MainWindow : Window
             var bodyStart = ImGui.GetCursorPos();
             if (ImGui.Selectable("Customize+###bodyShape", bodySelected))
             {
-                if (localPlayerIndex() is { } player) ApplyPendingDye(player, force: true);
+                if (TargetIndex() is { } player) ApplyPendingDye(player, force: true);
                 bodySelected = true;
             }
             ImGui.SetCursorPos(bodyStart with { X = bodyStart.X + 78 });
@@ -276,7 +299,7 @@ public sealed class MainWindow : Window
             localEdits.Clear();
             liveTablesRefreshAt = DateTime.UtcNow.AddMilliseconds(300);
         }
-        Report(dresser.Dress(index, selectedSlot, itemId, dye1, dye2));
+        Report(dresser.Dye(index, selectedSlot, itemId, dye1, dye2));
     }
 
     /// <summary>
@@ -535,7 +558,7 @@ public sealed class MainWindow : Window
     private void DrawBoneReset(string bone, bool changed, bool mirror)
     {
         ImGui.BeginDisabled(!changed);
-        if (ImGuiComponents.IconButton(FontAwesomeIcon.UndoAlt) && localPlayerIndex() is { } index)
+        if (ImGuiComponents.IconButton(FontAwesomeIcon.UndoAlt) && TargetIndex() is { } index)
         {
             pendingBone = null;
             Report(dresser.ResetBone(index, bone, mirror));
@@ -546,7 +569,7 @@ public sealed class MainWindow : Window
 
     private void QueueBone(string bone, BoneTransform value, bool mirror)
     {
-        if (pendingBone is { } p && p.Bone != bone && localPlayerIndex() is { } index) FlushBone(index, force: true);
+        if (pendingBone is { } p && p.Bone != bone && TargetIndex() is { } index) FlushBone(index, force: true);
         pendingBone = (bone, value, mirror);
     }
 
@@ -958,7 +981,7 @@ public sealed class MainWindow : Window
     /// </summary>
     private void QueueDye(MaterialRow row, RowValues values, bool legacy)
     {
-        var index = localPlayerIndex() ?? -1;
+        var index = TargetIndex() ?? -1;
         if (pendingDye is { } previous && previous.Row != row) ApplyPendingDye(index, force: true);
         pendingDye = (row, values, legacy);
         lastDyeEdit = DateTime.UtcNow;
@@ -1021,7 +1044,7 @@ public sealed class MainWindow : Window
     /// </summary>
     private void UpdateHighlight()
     {
-        var index = localPlayerIndex();
+        var index = TargetIndex();
         if (highlighted is { } current && (index is null || hoveredRow is null || hoveredRow.Value.Row != current.Row))
             StopHighlight();
 
@@ -1045,7 +1068,7 @@ public sealed class MainWindow : Window
         if (highlighted is not { } h) return;
         highlighted = null;
         // Solo si el personaje sigue siendo el mismo (no cambió de zona ni se volvió a cargar).
-        if (localPlayerIndex() is { } index && objectAddress(index) == h.Address)
+        if (TargetIndex() is { } index && objectAddress(index) == h.Address)
             GameColorTables.Replace(h.Address, h.Row.Slot, h.Row.Material, h.Original);
         liveTablesRefreshAt = DateTime.UtcNow.AddMilliseconds(300);
     }
@@ -1118,7 +1141,7 @@ public sealed class MainWindow : Window
 
     private void SelectSlot(EquipSlot slot)
     {
-        if (localPlayerIndex() is { } player) ApplyPendingDye(player, force: true);
+        if (TargetIndex() is { } player) ApplyPendingDye(player, force: true);
         bodySelected = false;
         // Guardar dónde quedó el espacio que dejamos y recuperar el del nuevo.
         slotViews[selectedSlot] = (view, openMod, openModItem, itemSearch, modSearch);
@@ -1140,7 +1163,7 @@ public sealed class MainWindow : Window
 
     private void RefreshWorn()
     {
-        if (localPlayerIndex() is not { } index) return;
+        if (TargetIndex() is not { } index) return;
         try
         {
             // Solo actualiza los datos: no cambia de vista (antes cerraba el panel de Customize+).
@@ -1160,6 +1183,182 @@ public sealed class MainWindow : Window
     {
         lastResult = (result.Message, result.IsError);
         RefreshWorn();
+    }
+
+    // ---------------------------------------------------------------- Partner
+
+    /// <summary>El personaje que se está vistiendo, en tu pantalla: tú o tu pareja (si está cerca).</summary>
+    private int? TargetIndex() => dressPartner ? link.PartnerIndex : localPlayerIndex();
+
+    /// <summary>Cosas de la pareja que pasan cada frame: sus respuestas, refrescar su look y volver a "tú" si se cortó.</summary>
+    private void PartnerFrame()
+    {
+        while (link.TryTakeResult(out var result)) lastResult = (result.Text, result.IsError);
+
+        if (dressPartner && !link.Ready)
+        {
+            SetTarget(partner: false);
+            remoteDresser.ForgetBody();
+        }
+        // Con sesión, los cambios llegan solos (los de tu pareja en ti, o su look en tu pantalla): releer cada segundo.
+        if (link.Ready && DateTime.UtcNow >= nextPartnerRefresh)
+        {
+            nextPartnerRefresh = DateTime.UtcNow.AddSeconds(1);
+            RefreshWorn();
+        }
+    }
+
+    private void DrawTargetPicker()
+    {
+        if (!link.Ready) return;
+        ImGui.TextUnformatted("Dressing:");
+        ImGui.SameLine();
+        var partner = dressPartner;
+        DrawToggle("##target", ref partner, "Yourself", "Your partner");
+        if (partner != dressPartner) SetTarget(partner);
+        if (dressPartner)
+        {
+            ImGui.SameLine();
+            var allows = link.PartnerAllows;
+            var list = new[] { ("gear", allows.Gear), ("dyes", allows.Dyes), ("mods", allows.Mods), ("body", allows.Body) }
+                .Where(p => p.Item2).Select(p => p.Item1).ToList();
+            ImGui.TextColored(Grey, list.Count == 0 ? "(they don't allow any changes)" : $"(they allow: {string.Join(", ", list)})");
+        }
+    }
+
+    private void SetTarget(bool partner)
+    {
+        if (TargetIndex() is { } current) ApplyPendingDye(current, force: true);
+        StopHighlight();
+        dressPartner = partner;
+        slotViews.Clear();
+        openMod = null;
+        liveTables = null;
+        localEdits.Clear();
+        skeletonBones = null;
+        pendingBone = null;
+        RefreshWorn();
+    }
+
+    private void DrawPartner()
+    {
+        ImGui.TextColored(Grey, "Pair with a friend to dress each other. Everything is end-to-end encrypted:");
+        ImGui.TextColored(Grey, "the relay never sees your name, world, location or what you wear.");
+        ImGui.Separator();
+
+        switch (link.State)
+        {
+            case SessionState.Offline:
+                DrawPartnerOffline();
+                break;
+            case SessionState.Connecting:
+                ImGui.TextUnformatted("Connecting to the relay...");
+                break;
+            case SessionState.WaitingForPartner:
+                ImGui.TextUnformatted("Give this code to your friend:");
+                ImGui.SetWindowFontScale(2f);
+                ImGui.TextUnformatted(link.Code ?? "");
+                ImGui.SetWindowFontScale(1f);
+                if (ImGui.Button("Copy code")) ImGui.SetClipboardText(link.Code ?? "");
+                ImGui.SameLine();
+                if (ImGui.Button("Cancel")) link.Leave();
+                ImGui.TextColored(Grey, "It works once and expires in 5 minutes.");
+                break;
+            case SessionState.Securing:
+                ImGui.TextUnformatted("Setting up encryption...");
+                break;
+            case SessionState.Connected:
+                DrawPartnerConnected();
+                break;
+        }
+
+        if (link.Notice is { } notice && link.State == SessionState.Offline)
+            ImGui.TextColored(Red, notice);
+
+        ImGui.Separator();
+        DrawMyPermissions();
+    }
+
+    private void DrawPartnerOffline()
+    {
+        if (ImGui.Button("Create a code")) link.Host();
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Get a code to give to your friend.");
+
+        ImGui.TextUnformatted("Or enter your friend's code:");
+        ImGui.SetNextItemWidth(120);
+        var enter = ImGui.InputTextWithHint("##joinCode", "ABC123", ref joinCode, 12, ImGuiInputTextFlags.CharsUppercase | ImGuiInputTextFlags.EnterReturnsTrue);
+        ImGui.SameLine();
+        ImGui.BeginDisabled(joinCode.Trim().Length == 0);
+        if (ImGui.Button("Join") || (enter && joinCode.Trim().Length > 0))
+        {
+            link.Join(joinCode);
+            joinCode = "";
+        }
+        ImGui.EndDisabled();
+
+        if (ImGui.CollapsingHeader("Relay"))
+        {
+            relayEdit ??= link.RelayAddress;
+            ImGui.SetNextItemWidth(-ImGui.CalcTextSize("Default").X - ImGui.GetStyle().FramePadding.X * 2 - ImGui.GetStyle().ItemSpacing.X);
+            ImGui.InputText("##relay", ref relayEdit, 200);
+            if (ImGui.IsItemDeactivatedAfterEdit()) link.RelayAddress = relayEdit.Trim();
+            ImGui.SameLine();
+            if (ImGui.Button("Default")) link.RelayAddress = relayEdit = Configuration.DefaultRelay;
+            ImGui.TextColored(Grey, "Both of you must use the same relay.");
+        }
+    }
+
+    private void DrawPartnerConnected()
+    {
+        ImGui.TextUnformatted("Verification code:");
+        ImGui.SetWindowFontScale(2f);
+        ImGui.TextUnformatted(link.VerificationCode ?? "");
+        ImGui.SetWindowFontScale(1f);
+
+        if (!link.Confirmed)
+        {
+            ImGui.TextWrapped("Ask your friend which code they see (in game chat or voice). If it's the same, nobody is in the middle and you can continue.");
+            if (ImGui.Button("Codes match")) link.Confirm();
+            ImGui.SameLine();
+            if (ImGui.Button("They don't match")) link.Leave();
+            return;
+        }
+        if (!link.Ready)
+        {
+            ImGui.TextColored(Grey, "Waiting for your friend to confirm the code...");
+            if (ImGui.Button("Leave")) link.Leave();
+            return;
+        }
+
+        ImGui.TextColored(Green, "Connected. You can dress each other from the Dress up tab.");
+        ImGui.TextColored(link.PartnerIndex is null ? Red : Green, link.PartnerIndex is null
+            ? "Your partner isn't nearby: stand close to each other to see their look."
+            : "Your partner is nearby.");
+        var (waiting, bytes, sending, limit) = link.TransferStatus;
+        if (limit) ImGui.TextColored(Red, "Your partner's mods passed the 2 GB limit for this session; some won't show.");
+        if (waiting > 0) ImGui.TextColored(Grey, $"Receiving mod files: {waiting} left ({bytes / (1024.0 * 1024):0.#} MB).");
+        if (sending > 0) ImGui.TextColored(Grey, $"Sending {sending} mod file(s) to your partner...");
+        if (ImGui.Button("Leave the session")) link.Leave();
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Ends the session. What your partner put on you stays until you revert it.");
+    }
+
+    private void DrawMyPermissions()
+    {
+        ImGui.TextUnformatted("What your partner can change on you:");
+        var p = link.MyPermissions;
+        var gear = p.Gear;
+        var dyes = p.Dyes;
+        var mods = p.Mods;
+        var body = p.Body;
+        var changed = ImGui.Checkbox("Gear", ref gear);
+        ImGui.SameLine();
+        changed |= ImGui.Checkbox("Dyes", ref dyes);
+        ImGui.SameLine();
+        changed |= ImGui.Checkbox("Penumbra mods", ref mods);
+        ImGui.SameLine();
+        changed |= ImGui.Checkbox("Body (Customize+)", ref body);
+        if (changed) link.SetPermissions(new Permissions { Gear = gear, Dyes = dyes, Mods = mods, Body = body });
+        ImGui.TextColored(Grey, "Everything is temporary: \"Revert all changes\" always takes you back.");
     }
 
     // ---------------------------------------------------------------- Status
