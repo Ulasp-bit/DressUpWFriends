@@ -79,6 +79,9 @@ public sealed class PartnerLink : IDisposable
     private readonly Dictionary<string, Incoming> incoming = [];
     private readonly Dictionary<string, string> installedFromPartner = [];
     private readonly TemporaryMods temporaryMods;
+    // Penumbra ubica un mod nuevo en su lista un momento después de agregarlo: hasta entonces no se puede mover.
+    private readonly List<(string Directory, string Path, DateTime GiveUp)> pendingSorts = [];
+    private DateTime nextSort;
     private readonly Dictionary<string, Task<ModPack>> ownPacks = [];           // tus mods puestos, ya calculados
     private readonly Dictionary<string, (Guid Collection, string Signature)> mirroredPacks = [];
 
@@ -266,6 +269,7 @@ public sealed class PartnerLink : IDisposable
             Send("op", PartnerOpCodec.Encode(body));
         }
         CheckMounts(now);
+        SortNewMods(now);
         if (mirrorDirty) ApplyMirror();
         else if (packsDirty && partner is { } p && mirroredOn is not null)
         {
@@ -551,6 +555,10 @@ public sealed class PartnerLink : IDisposable
         transfers?.Dispose();
         transfers = null;
         fileArrived = false;
+        // Los mods que te mandó tu pareja eran solo para esta sesión.
+        pendingSorts.Clear();
+        try { temporaryMods.RemoveAll(); }
+        catch (Exception e) { log.Warning(e, "Could not remove the mods from your partner."); }
         preparing.Clear();
         sentBundles.Clear();
         incoming.Clear();
@@ -693,8 +701,8 @@ public sealed class PartnerLink : IDisposable
         if (isNew)
         {
             temporaryMods.Add(installedAs);
-            penumbra.SortInto(installedAs, $"{SortFolder}/{mod.Bundle!.Name}");
-            Tell($"Added \"{mod.Bundle.Name}\" to your Penumbra for now (folder {SortFolder}). It's removed when you log out, unless you save the look.", false);
+            pendingSorts.Add((installedAs, $"{SortFolder}/{mod.Bundle!.Name.Replace('/', '-')}", DateTime.UtcNow.AddSeconds(15)));
+            Tell($"Added \"{mod.Bundle.Name}\" to your Penumbra for this session (folder {SortFolder}).", false);
         }
         installedFromPartner[directory] = installedAs;
 
@@ -705,6 +713,26 @@ public sealed class PartnerLink : IDisposable
             : dresser.DressWithMod(me.Index, op.Slot, new ModRef(op.Directory, op.Name), op.ItemId, op.Dye1, op.Dye2, op.Options);
         Done(result, $"Your partner is wearing \"{op.Name}\" now.");
         nextLook = DateTime.MinValue;
+    }
+
+    /// <summary>Mueve los mods recién instalados a la carpeta DressUpWFriends de la lista de Penumbra (reintenta).</summary>
+    private void SortNewMods(DateTime now)
+    {
+        if (pendingSorts.Count == 0 || now < nextSort) return;
+        nextSort = now.AddSeconds(1);
+        for (var i = pendingSorts.Count - 1; i >= 0; i--)
+        {
+            var (directory, path, giveUp) = pendingSorts[i];
+            PenumbraApiEc ec;
+            try { ec = penumbra.SortInto(directory, path); }
+            catch (Exception) { ec = PenumbraApiEc.SystemDisposed; }
+            if (ec == PenumbraApiEc.Success) pendingSorts.RemoveAt(i);
+            else if (now >= giveUp)
+            {
+                pendingSorts.RemoveAt(i);
+                log.Information($"Couldn't move \"{directory}\" into the {SortFolder} folder of Penumbra: {ec}.");
+            }
+        }
     }
 
     /// <summary>La carpeta de la lista de Penumbra donde quedan los mods que te mandan.</summary>

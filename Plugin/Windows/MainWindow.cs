@@ -1352,7 +1352,7 @@ public sealed class MainWindow : Window
         ImGui.SameLine();
         changed |= ImGui.Checkbox("Penumbra mods", ref mods);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Mods your partner sends are added to your Penumbra (in a DressUpWFriends folder)\nand removed when you log out, unless you save the look.");
+            ImGui.SetTooltip("Mods your partner sends are added to your Penumbra (in a DressUpWFriends folder)\nand removed when the session ends, unless you save the look.");
         ImGui.SameLine();
         changed |= ImGui.Checkbox("Body (Customize+)", ref body);
         if (changed) link.SetPermissions(new Permissions { Gear = gear, Dyes = dyes, Mods = mods, Body = body });

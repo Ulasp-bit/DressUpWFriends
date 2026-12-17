@@ -6,7 +6,7 @@ namespace DressUpWFriends.Plugin.Mods;
 /// <summary>
 /// Los mods que te mandó tu pareja y se instalaron en tu Penumbra "de prestado". Tienen que estar en tu
 /// carpeta de Penumbra (si no, Mare no los sincroniza), pero solo se quedan si guardas el look: los demás
-/// se borran al cerrar sesión o el juego. La lista vive en la configuración, así que si el juego se cierra
+/// se borran al terminar la sesión con tu pareja (y, por si acaso, al cerrar sesión o el juego). La lista vive en la configuración, así que si el juego se cierra
 /// de golpe, se borran la próxima vez.
 ///
 /// Solo se borran carpetas que creó el plugin (las anota al instalarlas); nunca un mod que ya tenías.
