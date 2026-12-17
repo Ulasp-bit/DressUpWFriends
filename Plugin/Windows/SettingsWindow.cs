@@ -142,6 +142,14 @@ public sealed class SettingsWindow : Window
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("If this is off, mods your partner sent are removed when the session ends,\nunless you saved the look before.");
 
+        var notify = config.ShowTransferNotifications;
+        if (ImGui.Checkbox("Show notifications while mods are received or sent", ref notify))
+        {
+            config.ShowTransferNotifications = notify;
+            save();
+        }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("A small notification in the corner of the screen with a progress bar.\nIt shows even when this window is closed.");
+
         var seconds = (float)config.MessageSeconds;
         ImGui.SetNextItemWidth(220 * ImGuiHelpers.GlobalScale);
         if (ImGui.SliderFloat("How long messages stay##messageSeconds", ref seconds, 2f, 20f, "%.0f s"))

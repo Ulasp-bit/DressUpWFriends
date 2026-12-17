@@ -40,8 +40,8 @@ public static class ThemePresets
         new(name, C(bg), C(child), C(panel), C(hover), C(active), C(border), C(header), C(headerHover),
             C(accent), C(accentHover), C(accentActive), C(light), C(text), C(soft), C(onAccent));
 
-    /// <summary>El de la terminal del usuario ("Morado Cyberpunk").</summary>
-    public static readonly ThemePalette Default = P("Morado Cyberpunk",
+    /// <summary>El de la terminal del usuario ("Cyberpunk").</summary>
+    public static readonly ThemePalette Default = P("Cyberpunk",
         0x0D0511, 0x140A1B, 0x1A0F24, 0x2A1A3D, 0x5A189A, 0x3B2A52, 0x2E1650, 0x3D1D6B,
         0x9D4EDD, 0xB06BE6, 0x7B2FBF, 0xC77DFF, 0xE0AAFF, 0x9A86B3, 0x150F22);
 

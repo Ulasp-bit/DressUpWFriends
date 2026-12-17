@@ -23,6 +23,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Abrir la ventana sola cuando tu pareja se conecta.</summary>
     public bool OpenOnPartnerJoin { get; set; } = true;
 
+    /// <summary>Notificaciones en la esquina con barra mientras llegan o se envían mods.</summary>
+    public bool ShowTransferNotifications { get; set; } = true;
+
     /// <summary>Cuántos segundos se ve el mensaje de abajo antes de desaparecer.</summary>
     public double MessageSeconds { get; set; } = Windows.UiText.DefaultMessageSeconds;
 

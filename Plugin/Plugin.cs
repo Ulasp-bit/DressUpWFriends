@@ -28,6 +28,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] private static IClientState ClientState { get; set; } = null!;
     [PluginService] private static IFramework Framework { get; set; } = null!;
     [PluginService] private static ITextureProvider Textures { get; set; } = null!;
+    [PluginService] private static INotificationManager Notifications { get; set; } = null!;
 
     private readonly WindowSystem windows = new("DressUpWFriends");
     private readonly MainWindow mainWindow;
@@ -40,6 +41,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly PartnerLink link;
     private readonly SettingsWindow settingsWindow;
     private bool wasReady;
+    private readonly TransferNotifications transferNotifications = new(Notifications);
     private readonly TemporaryMods temporaryMods;
 
     // Se llena en segundo plano; "volatile" para que el hilo de la UI vea el valor nuevo en cuanto esté listo.
@@ -80,6 +82,8 @@ public sealed class Plugin : IDalamudPlugin
         mainWindow = new MainWindow(CheckDependencies, glamourer, penumbra, customizePlus, dresser, link, new RemoteDresser(link, customizePlus), () => catalogs, () => modCatalog, ReloadMods, LocalPlayerIndex,
             idx => Objects[idx]?.Address ?? 0, new LookSaver(glamourer, penumbra, dresser, temporaryMods), Log, Textures, ToggleSettings, config);
         windows.AddWindow(mainWindow);
+        // El tema se llamaba "Morado Cyberpunk": quien lo tenía guardado sigue con el mismo.
+        if (config.ThemeName == "Morado Cyberpunk") config.ThemeName = ThemePresets.Default.Name;
         Theme.Current = ThemePresets.Get(config.ThemeName);
         settingsWindow = new SettingsWindow(link, config, () => PluginInterface.SavePluginConfig(config));
         windows.AddWindow(settingsWindow);
@@ -141,6 +145,9 @@ public sealed class Plugin : IDalamudPlugin
         var ready = link.Ready;
         if (ready && !wasReady && config.OpenOnPartnerJoin) mainWindow.IsOpen = true;
         wasReady = ready;
+        // Notificaciones de descarga/envío de mods, con barra (ajuste).
+        var (files, bytes, sending, _) = link.TransferStatus;
+        transferNotifications.Update(ready && config.ShowTransferNotifications, files, bytes, sending);
     }
 
     /// <summary>Tu personaje (solo en tu PC: el nombre nunca se manda, solo una etiqueta cifrada de la sesión).</summary>
@@ -169,6 +176,7 @@ public sealed class Plugin : IDalamudPlugin
     public void Dispose()
     {
         Framework.Update -= OnFrameworkUpdate;
+        transferNotifications.Dispose();
         link.Dispose();
         mainWindow.Shutdown();
         // Sin esto, los mods activados temporalmente seguirían activos hasta reiniciar el juego.

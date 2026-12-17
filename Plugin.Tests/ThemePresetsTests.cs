@@ -7,7 +7,7 @@ public class ThemePresetsTests
     [Fact]
     public void Default_is_the_violet_terminal_palette()
     {
-        Assert.Equal("Morado Cyberpunk", ThemePresets.Default.Name);
+        Assert.Equal("Cyberpunk", ThemePresets.Default.Name);
         Assert.Same(ThemePresets.Default, ThemePresets.All[0]);
     }
 
@@ -39,8 +39,8 @@ public class ThemePresetsTests
     [Theory]
     [InlineData("Crimson", "Crimson")]
     [InlineData("crimson", "Crimson")]
-    [InlineData("Does not exist", "Morado Cyberpunk")]
-    [InlineData(null, "Morado Cyberpunk")]
+    [InlineData("Does not exist", "Cyberpunk")]
+    [InlineData(null, "Cyberpunk")]
     public void Finds_a_preset_by_name_or_falls_back(string? name, string expected) =>
         Assert.Equal(expected, ThemePresets.Get(name).Name);
 }
