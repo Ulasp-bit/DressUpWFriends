@@ -34,13 +34,10 @@ public sealed partial class MainWindow : Window
     private readonly CustomizePlusIpc customizePlus;
 
     // Cuerpo (Customize+)
-    private bool bodySelected;
     private IReadOnlyList<(Guid Id, string Name)>? bodyProfiles;
     private string bodySearch = "";
     private float? bodyScaleDrag;     // tamaño mientras se arrastra (null = mostrar el del Dresser)
     private DateTime lastBodyApply;
-    private bool bodyEditorOpen;       // ventana de huesos abierta
-    private int? sideBody;             // si este frame toca dibujarla (índice del personaje)
     private bool boneMirror = true;
     private bool bonesOnlyChanged;
     private string boneSearch = "";
@@ -100,6 +97,7 @@ public sealed partial class MainWindow : Window
     // "Save look": el mismo cuadro para el botón, al salir de la sesión y cuando tu pareja se va.
     private enum SaveMode { Normal, Leaving, PartnerLeft }
     private readonly LookSaver saver;
+    private readonly Dalamud.Plugin.Services.ITextureProvider textures;
     private readonly Dalamud.Plugin.Services.IPluginLog log;
     private SaveMode saveMode;
     private bool openSave;
@@ -122,7 +120,8 @@ public sealed partial class MainWindow : Window
         Func<int?> localPlayerIndex,
         Func<int, nint> objectAddress,
         LookSaver saver,
-        Dalamud.Plugin.Services.IPluginLog log) : base("DressUpWFriends###DressUpWFriendsMain")
+        Dalamud.Plugin.Services.IPluginLog log,
+        Dalamud.Plugin.Services.ITextureProvider textures) : base("DressUpWFriends###DressUpWFriendsMain")
     {
         this.checkAll = checkAll;
         this.glamourer = glamourer;
@@ -138,7 +137,11 @@ public sealed partial class MainWindow : Window
         this.objectAddress = objectAddress;
         this.saver = saver;
         this.log = log;
-        SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(640, 420), MaximumSize = new Vector2(1600, 1200) };
+        this.textures = textures;
+        // Ya no compacta: más espacio para la lista con iconos y el editor de huesos.
+        SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(860, 560), MaximumSize = new Vector2(1800, 1300) };
+        Size = new Vector2(980, 640);
+        SizeCondition = ImGuiCond.FirstUseEver;
     }
 
     public override void OnOpen()
@@ -197,16 +200,14 @@ public sealed partial class MainWindow : Window
         hoveredRow = null;
         PartnerFrame();
         sideDyes = null;
-        sideBody = null;
-        // Toda la ventana más apretada, al estilo de Glamourer.
-        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(4, 3));
-        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(4, 2));
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(6, 6));
+        // Con aire: más separación entre controles que el estilo por defecto.
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(8, 6));
+        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(8, 5));
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(10, 10));
         try
         {
             Timed("pages", watch, DrawPages);
             Timed("side dyes", watch, DrawSideDyes);
-            Timed("side body", watch, DrawSideBody);
             Timed("save", watch, DrawSaveLook);
         }
         finally
@@ -217,18 +218,19 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    /// <summary>Cabecera arriba, barra lateral a la izquierda y la página elegida a la derecha.</summary>
+    /// <summary>Barra de páginas arriba y, debajo, la página elegida.</summary>
     private void DrawPages()
     {
         DrawHeader();
-        DrawSidebar();
-        ImGui.SameLine();
-        if (ImGui.BeginChild("##page", Vector2.Zero, false))
+        if (page == Page.Partner)
         {
-            if (page == Page.DressUp) DrawDressUp();
-            else DrawPartner();
+            if (ImGui.BeginChild("##partnerPage", Vector2.Zero, true)) DrawPartner();
+            ImGui.EndChild();
         }
-        ImGui.EndChild();
+        else
+        {
+            DrawDressUp();
+        }
     }
 
     // ---------------------------------------------------------------- Dress up

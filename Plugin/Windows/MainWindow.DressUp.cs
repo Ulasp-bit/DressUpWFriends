@@ -32,13 +32,24 @@ public sealed partial class MainWindow
 
         var conflicts = Timed("conflicts", () => ModConflictsNow(index));
         var footer = ImGui.GetFrameHeightWithSpacing() + ConflictBoxSpace(conflicts.Count);
-        // Los espacios están en la barra lateral (MainWindow.Header.cs); aquí solo el editor.
-        if (ImGui.BeginChild("##editor", new Vector2(0, -footer), true))
+        if (page == Page.Glamour)
         {
-            if (bodySelected) Timed("body editor", () => DrawBodyEditor(index));
-            else Timed("slot editor", () => DrawSlotEditor(data, index));
+            // Glamour: la lista de espacios con iconos a la izquierda y el editor del espacio a la derecha.
+            if (ImGui.BeginChild("##slots", new Vector2(SlotListWidth, -footer), true)) Timed("slots", () => DrawSlotList(data));
+            ImGui.EndChild();
+            ImGui.SameLine();
+            if (ImGui.BeginChild("##editor", new Vector2(0, -footer), true)) Timed("slot editor", () => DrawSlotEditor(data, index));
+            ImGui.EndChild();
         }
-        ImGui.EndChild();
+        else
+        {
+            // Customize+: perfil y tamaño a la izquierda, todos los huesos a la derecha.
+            if (ImGui.BeginChild("##bodyProfile", new Vector2(340 * Scale, -footer), true)) Timed("body editor", () => DrawBodyEditor(index));
+            ImGui.EndChild();
+            ImGui.SameLine();
+            if (ImGui.BeginChild("##bones", new Vector2(0, -footer), true)) Timed("bones", () => DrawBonesPanel(index));
+            ImGui.EndChild();
+        }
 
         DrawConflicts(index, conflicts);
         DrawBottomBar(index);
@@ -345,7 +356,6 @@ public sealed partial class MainWindow
     private void SelectSlot(EquipSlot slot)
     {
         if (TargetIndex() is { } player) ApplyPendingDye(player, force: true);
-        bodySelected = false;
         // Guardar dónde quedó el espacio que dejamos y recuperar el del nuevo.
         slotViews[selectedSlot] = (view, openMod, openModItem, itemSearch, modSearch);
         (view, openMod, openModItem, itemSearch, modSearch) =

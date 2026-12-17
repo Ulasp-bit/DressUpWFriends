@@ -27,6 +27,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] private static IObjectTable Objects { get; set; } = null!;
     [PluginService] private static IClientState ClientState { get; set; } = null!;
     [PluginService] private static IFramework Framework { get; set; } = null!;
+    [PluginService] private static ITextureProvider Textures { get; set; } = null!;
 
     private readonly WindowSystem windows = new("DressUpWFriends");
     private readonly MainWindow mainWindow;
@@ -75,7 +76,7 @@ public sealed class Plugin : IDalamudPlugin
         });
 
         mainWindow = new MainWindow(CheckDependencies, glamourer, penumbra, customizePlus, dresser, link, new RemoteDresser(link, customizePlus), () => catalogs, () => modCatalog, ReloadMods, LocalPlayerIndex,
-            idx => Objects[idx]?.Address ?? 0, new LookSaver(glamourer, penumbra, dresser, temporaryMods), Log);
+            idx => Objects[idx]?.Address ?? 0, new LookSaver(glamourer, penumbra, dresser, temporaryMods), Log, Textures);
         windows.AddWindow(mainWindow);
 
         PluginInterface.UiBuilder.Draw += windows.Draw;

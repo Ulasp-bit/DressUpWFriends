@@ -1,6 +1,7 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
+using Dalamud.Interface.Textures;
 using Dalamud.Interface.Utility;
 using DressUpWFriends.Plugin.Dressing;
 using DressUpWFriends.Plugin.Network;
@@ -8,29 +9,52 @@ using DressUpWFriends.Plugin.Network;
 namespace DressUpWFriends.Plugin.Windows;
 
 /// <summary>
-/// Marco de la ventana: cabecera (título + chips de sesión y plugins) y barra lateral
-/// (navegación y, en Dress up, la lista de espacios). El contenido va a la derecha.
+/// Marco de la ventana: barra de arriba con las tres páginas (Glamour, Customize+, Partner), a quién
+/// vistes y los chips de sesión y plugins. Debajo, la página elegida.
 /// </summary>
 public sealed partial class MainWindow
 {
-    private enum Page { DressUp, Partner }
+    private enum Page { Glamour, Body, Partner }
 
-    private static float SidebarWidth => 190 * ImGuiHelpers.GlobalScale;
-    private Page page = Page.DressUp;
+    private Page page = Page.Glamour;
     private bool statusShownThisOpen;   // el detalle de plugins se abre solo una vez por apertura si falta algo
+
+    /// <summary>En la página de Customize+ se edita el cuerpo; en las demás, la ropa.</summary>
+    private bool bodySelected => page == Page.Body;
+
+    private static float Scale => ImGuiHelpers.GlobalScale;
 
     private void DrawHeader()
     {
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Lilac, "DRESS UP WITH FRIENDS");
+        // Las tres páginas, como botones grandes.
+        NavButton(Page.Glamour, FontAwesomeIcon.Tshirt, "Glamour");
+        ImGui.SameLine();
+        NavButton(Page.Body, FontAwesomeIcon.Child, "Customize+");
+        ImGui.SameLine();
+        NavButton(Page.Partner, FontAwesomeIcon.UserFriends, "Partner");
+
+        // A quién vistes (solo con sesión).
+        if (link.Ready && page != Page.Partner)
+        {
+            ImGui.SameLine(0, 24 * Scale);
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + (NavHeight - ImGui.GetFrameHeight()) / 2);
+            var partner = dressPartner;
+            ImGui.BeginGroup();
+            Theme.Pill("##target", ref partner, "Yourself", "Partner");
+            ImGui.EndGroup();
+            if (partner != dressPartner) SetTarget(partner);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip($"Who you are dressing.\nYour partner allows you to change: {UiText.Allows(link.PartnerAllows)}.");
+        }
 
         // Chips a la derecha: estado de la sesión y de los plugins.
         var (sessionText, sessionColor) = SessionChip();
         var (allOk, summary) = UiText.StatusSummary(statuses);
         var pluginText = allOk ? "Plugins" : "Plugins missing";
-        var style = ImGui.GetStyle();
-        var chipsWidth = ChipWidth(sessionText) + style.ItemSpacing.X + ChipWidth(pluginText);
-        ImGui.SameLine(Math.Max(ImGui.GetCursorPosX(), ImGui.GetContentRegionMax().X - chipsWidth));
+        var chipsWidth = ChipWidth(sessionText) + ImGui.GetStyle().ItemSpacing.X + ChipWidth(pluginText);
+        var afterNav = ImGui.GetItemRectMax().X - ImGui.GetWindowPos().X + ImGui.GetStyle().ItemSpacing.X;
+        ImGui.SameLine(Math.Max(afterNav, ImGui.GetContentRegionMax().X - chipsWidth));
+        ImGui.SetCursorPosY(ImGui.GetCursorPosY() + (NavHeight - ImGui.GetFrameHeight()) / 2);
         if (Theme.Chip(sessionText, sessionColor, "sessionChip")) page = Page.Partner;
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Open the partner page.");
         ImGui.SameLine();
@@ -49,7 +73,54 @@ public sealed partial class MainWindow
         ImGui.Spacing();
     }
 
-    /// <summary>Texto de color que se ajusta al ancho (para que nada se corte a 640 px).</summary>
+    private static float NavHeight => 36 * Scale;
+
+    /// <summary>Botón de página: icono + nombre; el elegido va en violeta con una línea debajo.</summary>
+    private void NavButton(Page target, FontAwesomeIcon icon, string label)
+    {
+        var selected = page == target;
+        var iconWidth = IconWidth(icon);
+        var width = iconWidth + ImGui.CalcTextSize(label).X + 40 * Scale;
+        ImGui.PushStyleColor(ImGuiCol.Button, selected ? Theme.PanelActive : Theme.Panel);
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, selected ? Theme.PanelActive : Theme.PanelHover);
+        var start = ImGui.GetCursorPos();
+        var clicked = ImGui.Button($"###nav{target}", new Vector2(width, NavHeight));
+        ImGui.PopStyleColor(2);
+        var min = ImGui.GetItemRectMin();
+        var max = ImGui.GetItemRectMax();
+        if (selected)
+            ImGui.GetWindowDrawList().AddRectFilled(min with { Y = max.Y - 3 * Scale }, max, ImGui.GetColorU32(Theme.Violet));
+
+        // Icono y texto centrados dentro del botón.
+        var end = ImGui.GetCursorPos();
+        var textY = start.Y + (NavHeight - ImGui.GetTextLineHeight()) / 2;
+        ImGui.SetCursorPos(new Vector2(start.X + 14 * Scale, textY));
+        ImGui.PushFont(UiBuilder.IconFont);
+        ImGui.TextColored(selected ? Theme.Lilac : Theme.TextSoft, icon.ToIconString());
+        ImGui.PopFont();
+        ImGui.SetCursorPos(new Vector2(start.X + 14 * Scale + iconWidth + 8 * Scale, textY));
+        ImGui.TextColored(selected ? Theme.Text : Theme.TextSoft, label);
+        ImGui.SetCursorPos(end);
+        // Deja el "último elemento" en el botón, para que SameLine siga después de él.
+        ImGui.SetCursorScreenPos(min);
+        ImGui.Dummy(max - min);
+
+        if (clicked && page != target)
+        {
+            if (TargetIndex() is { } player) ApplyPendingDye(player, force: true);
+            page = target;
+        }
+    }
+
+    private static float IconWidth(FontAwesomeIcon icon)
+    {
+        ImGui.PushFont(UiBuilder.IconFont);
+        var width = ImGui.CalcTextSize(icon.ToIconString()).X;
+        ImGui.PopFont();
+        return width;
+    }
+
+    /// <summary>Texto de color que se ajusta al ancho (para que nada se corte).</summary>
     private static void Wrapped(Vector4 color, string text)
     {
         ImGui.PushStyleColor(ImGuiCol.Text, color);
@@ -68,89 +139,88 @@ public sealed partial class MainWindow
         _ => ("Connecting...", Theme.Warn),
     };
 
-    /// <summary>Barra lateral: navegación arriba; en Dress up, a quién vistes y los espacios.</summary>
-    private void DrawSidebar()
-    {
-        if (!ImGui.BeginChild("##sidebar", new Vector2(SidebarWidth, 0), true))
-        {
-            ImGui.EndChild();
-            return;
-        }
-        if (SidebarRow("navDressUp", FontAwesomeIcon.Tshirt, "Dress up", null, page == Page.DressUp)) page = Page.DressUp;
-        if (SidebarRow("navPartner", FontAwesomeIcon.UserFriends, "Partner", null, page == Page.Partner)) page = Page.Partner;
+    // ---------------------------------------------------------------- Lista de espacios (como en Glamourer)
 
-        if (page == Page.DressUp)
-        {
-            ImGui.Spacing();
-            if (link.Ready)
-            {
-                var partner = dressPartner;
-                Theme.Pill("##target", ref partner, "Yourself", "Partner");
-                if (partner != dressPartner) SetTarget(partner);
-                if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip($"Your partner allows you to change: {UiText.Allows(link.PartnerAllows)}.");
-            }
-            DrawSlotList();
-        }
-        ImGui.EndChild();
-    }
+    private static float SlotIconSize => 44 * Scale;
+    private static float SlotListWidth => 300 * Scale;
 
-    private void DrawSlotList()
+    private void DrawSlotList(Catalogs data)
     {
-        var data = catalogs();
-        if (data is null) return;
         foreach (var slot in EquipSlots.DisplayOrder)
         {
-            var current = worn.TryGetValue(slot, out var w) ? data.Items.Get((uint)w.ItemId)?.Name : null;
-            if (SidebarRow($"slot{slot}", SlotIcon(slot), slot.DisplayName(), current ?? "-", !bodySelected && selectedSlot == slot))
-                SelectSlot(slot);
-            if (current is not null && ImGui.IsItemHovered()) ImGui.SetTooltip(current);
-        }
-        ImGui.Separator();
-        if (SidebarRow("bodyShape", FontAwesomeIcon.Child, "Customize+", null, bodySelected))
-        {
-            if (TargetIndex() is { } player) ApplyPendingDye(player, force: true);
-            bodySelected = true;
+            var hasWorn = worn.TryGetValue(slot, out var w);
+            var item = hasWorn ? data.Items.Get((uint)w.ItemId) : null;
+            if (SlotRow(slot, item, w, data.Dyes, !bodySelected && selectedSlot == slot)) SelectSlot(slot);
         }
     }
 
-    /// <summary>Una fila de la barra lateral: icono, nombre y (opcional) un detalle en gris recortado.</summary>
-    private static bool SidebarRow(string id, FontAwesomeIcon icon, string label, string? detail, bool selected)
+    /// <summary>
+    /// Una fila por espacio: el icono de la prenda (el del juego), su nombre y, debajo, el espacio y
+    /// los tintes. Sin prenda, un cuadro con el icono del espacio.
+    /// </summary>
+    private bool SlotRow(EquipSlot slot, CatalogItem? item, WornItem worn, DyeCatalog dyes, bool selected)
     {
-        var labelX = 24 * ImGuiHelpers.GlobalScale;
-        var detailX = labelX + SlotNameWidth() + ImGui.GetStyle().ItemSpacing.X * 2;
+        var size = SlotIconSize;
         var start = ImGui.GetCursorPos();
-        var clicked = ImGui.Selectable($"###{id}", selected);
+        var clicked = ImGui.Selectable($"###slot{slot}", selected, ImGuiSelectableFlags.None, new Vector2(0, size));
+        var hovered = ImGui.IsItemHovered();
         var end = ImGui.GetCursorPos();
 
-        ImGui.SetCursorPos(start with { X = start.X + 2 });
-        ImGui.PushFont(UiBuilder.IconFont);
-        ImGui.TextColored(selected ? Theme.Violet : Theme.TextSoft, icon.ToIconString());
-        ImGui.PopFont();
-        ImGui.SetCursorPos(start with { X = start.X + labelX });
-        ImGui.TextColored(Theme.Text, label);
-        if (detail is not null)
+        ImGui.SetCursorPos(start);
+        DrawItemIcon(item, slot, size);
+
+        var textX = start.X + size + 10 * Scale;
+        var room = ImGui.GetContentRegionMax().X - textX;
+        var line = ImGui.GetTextLineHeight();
+        ImGui.SetCursorPos(new Vector2(textX, start.Y + size / 2 - line - 1));
+        ImGui.TextColored(item is null ? Theme.TextSoft : Theme.Text, Fit(item?.Name ?? "Nothing", room));
+        ImGui.SetCursorPos(new Vector2(textX, start.Y + size / 2 + 1));
+        ImGui.TextColored(selected ? Theme.Lilac : Theme.TextSoft, slot.DisplayName());
+
+        // Tintes como cuadritos, junto al nombre del espacio.
+        if (item is not null)
         {
-            ImGui.SetCursorPos(start with { X = start.X + detailX });
-            var room = ImGui.GetContentRegionMax().X - (start.X + detailX);
-            ImGui.TextColored(Theme.TextSoft, Fit(detail, room));
+            var swatch = line - 4 * Scale;
+            var x = textX + ImGui.CalcTextSize(slot.DisplayName()).X + 8 * Scale;
+            foreach (var dyeId in new[] { worn.Dye1, worn.Dye2 }.Take(item.DyeCount))
+            {
+                if (dyeId == 0) continue;
+                var min = ImGui.GetWindowPos() + new Vector2(x, start.Y + size / 2 + 3 * Scale) - new Vector2(ImGui.GetScrollX(), ImGui.GetScrollY());
+                var draw = ImGui.GetWindowDrawList();
+                draw.AddRectFilled(min, min + new Vector2(swatch), ImGui.GetColorU32(dyes.Get(dyeId).Color), 3 * Scale);
+                draw.AddRect(min, min + new Vector2(swatch), ImGui.GetColorU32(Theme.Border), 3 * Scale);
+                x += swatch + 4 * Scale;
+            }
         }
         ImGui.SetCursorPos(end);
+
+        if (hovered && item is not null)
+        {
+            var dyeNames = new[] { worn.Dye1, worn.Dye2 }.Take(item.DyeCount).Where(d => d != 0).Select(d => dyes.Get(d).Name).ToList();
+            ImGui.SetTooltip(dyeNames.Count == 0 ? item.Name : $"{item.Name}\n{string.Join(", ", dyeNames)}");
+        }
         return clicked;
     }
 
-    private static float slotNameWidth;
-    private static float slotNameFont;
-
-    /// <summary>Ancho del nombre de espacio más largo ("Right ring"), recalculado solo si cambia la fuente.</summary>
-    private static float SlotNameWidth()
+    /// <summary>El icono de la prenda tal como lo muestra el juego; si no hay, el icono del espacio en un cuadro.</summary>
+    private void DrawItemIcon(CatalogItem? item, EquipSlot slot, float size)
     {
-        if (slotNameFont != ImGui.GetFontSize())
+        if (item is { Icon: > 0 } && textures.GetFromGameIcon(new GameIconLookup(item.Icon)).TryGetWrap(out var wrap, out _))
         {
-            slotNameFont = ImGui.GetFontSize();
-            slotNameWidth = EquipSlots.DisplayOrder.Max(s => ImGui.CalcTextSize(s.DisplayName()).X);
+            ImGui.Image(wrap.Handle, new Vector2(size));
+            return;
         }
-        return slotNameWidth;
+        // Espacio vacío: cuadro con borde y el icono del espacio en medio.
+        var min = ImGui.GetCursorScreenPos();
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(min, min + new Vector2(size), ImGui.GetColorU32(Theme.Panel), 4 * Scale);
+        draw.AddRect(min, min + new Vector2(size), ImGui.GetColorU32(Theme.Border), 4 * Scale);
+        ImGui.PushFont(UiBuilder.IconFont);
+        var icon = SlotIcon(slot).ToIconString();
+        var iconSize = ImGui.CalcTextSize(icon);
+        draw.AddText(min + (new Vector2(size) - iconSize) / 2, ImGui.GetColorU32(Theme.Border), icon);
+        ImGui.PopFont();
+        ImGui.Dummy(new Vector2(size));
     }
 
     /// <summary>Recorta un texto con "..." para que quepa en el ancho dado.</summary>

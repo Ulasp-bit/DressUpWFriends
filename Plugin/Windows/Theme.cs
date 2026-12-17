@@ -4,26 +4,27 @@ using Dalamud.Bindings.ImGui;
 namespace DressUpWFriends.Plugin.Windows;
 
 /// <summary>
-/// Paleta violeta y piezas de estilo de la ventana (solo dentro de ella: el resto de Dalamud no cambia).
+/// Paleta "Morado Cyberpunk" (la de la terminal del usuario) y piezas de estilo de la ventana (solo dentro de ella: el resto de Dalamud no cambia).
 /// Referencias del usuario: Synastry (sobrio), Slappy &amp; Grabby (secciones con franja), Character
 /// Select+ (un botón principal llamativo), GatherBuddy (chips redondeados).
 /// </summary>
 public static class Theme
 {
-    public static readonly Vector4 Background = Hex(0x17131F);
-    public static readonly Vector4 Panel = Hex(0x1F1A2B);
-    public static readonly Vector4 PanelHover = Hex(0x2A2340);
-    public static readonly Vector4 PanelActive = Hex(0x352B52);
-    public static readonly Vector4 Border = Hex(0x3A2F52);
-    public static readonly Vector4 Violet = Hex(0x9B6BFF);
-    public static readonly Vector4 VioletHover = Hex(0xB48CFF);
-    public static readonly Vector4 VioletActive = Hex(0x7E4FE0);
-    public static readonly Vector4 Lilac = Hex(0xC9A4FF);
-    public static readonly Vector4 Text = Hex(0xE9E4F5);
-    public static readonly Vector4 TextSoft = Hex(0x9C93B3);
-    public static readonly Vector4 Good = Hex(0x6FD39A);
-    public static readonly Vector4 Warn = Hex(0xF2C46D);
-    public static readonly Vector4 Bad = Hex(0xFF6B81);
+    // Colores tomados del esquema "Morado Cyberpunk" de la terminal del usuario.
+    public static readonly Vector4 Background = Hex(0x0D0511);   // background
+    public static readonly Vector4 Panel = Hex(0x1A0F24);        // black
+    public static readonly Vector4 PanelHover = Hex(0x2A1A3D);
+    public static readonly Vector4 PanelActive = Hex(0x5A189A);  // selectionBackground
+    public static readonly Vector4 Border = Hex(0x3B2A52);       // brightBlack
+    public static readonly Vector4 Violet = Hex(0x9D4EDD);       // purple / cursor
+    public static readonly Vector4 VioletHover = Hex(0xB06BE6);
+    public static readonly Vector4 VioletActive = Hex(0x7B2FBF);
+    public static readonly Vector4 Lilac = Hex(0xC77DFF);        // brightPurple
+    public static readonly Vector4 Text = Hex(0xE0AAFF);         // foreground
+    public static readonly Vector4 TextSoft = Hex(0x9A86B3);     // entre white y brightBlack
+    public static readonly Vector4 Good = Hex(0x63C599);         // green
+    public static readonly Vector4 Warn = Hex(0xE0AF68);         // yellow
+    public static readonly Vector4 Bad = Hex(0xF7768E);          // brightRed
 
     public static Vector4 Hex(uint rgb, float alpha = 1f) =>
         new(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, alpha);
@@ -32,13 +33,13 @@ public static class Theme
 
     private static readonly (ImGuiCol Col, Vector4 Color)[] Colors =
     [
-        (ImGuiCol.WindowBg, Background), (ImGuiCol.ChildBg, Hex(0x1B1626)), (ImGuiCol.PopupBg, Panel),
+        (ImGuiCol.WindowBg, Background), (ImGuiCol.ChildBg, Hex(0x140A1B)), (ImGuiCol.PopupBg, Panel),
         (ImGuiCol.Border, Border), (ImGuiCol.Separator, Border),
         (ImGuiCol.Text, Text), (ImGuiCol.TextDisabled, TextSoft),
-        (ImGuiCol.TitleBg, Background), (ImGuiCol.TitleBgActive, Hex(0x221B33)), (ImGuiCol.TitleBgCollapsed, Background),
+        (ImGuiCol.TitleBg, Background), (ImGuiCol.TitleBgActive, Panel), (ImGuiCol.TitleBgCollapsed, Background),
         (ImGuiCol.FrameBg, Panel), (ImGuiCol.FrameBgHovered, PanelHover), (ImGuiCol.FrameBgActive, PanelActive),
         (ImGuiCol.Button, Panel), (ImGuiCol.ButtonHovered, PanelHover), (ImGuiCol.ButtonActive, PanelActive),
-        (ImGuiCol.Header, Hex(0x2A2340)), (ImGuiCol.HeaderHovered, Hex(0x342A4F)), (ImGuiCol.HeaderActive, Hex(0x3E3260)),
+        (ImGuiCol.Header, Hex(0x2E1650)), (ImGuiCol.HeaderHovered, Hex(0x3D1D6B)), (ImGuiCol.HeaderActive, PanelActive),
         (ImGuiCol.Tab, Panel), (ImGuiCol.TabHovered, PanelHover), (ImGuiCol.TabActive, PanelActive),
         (ImGuiCol.CheckMark, Violet), (ImGuiCol.SliderGrab, Violet), (ImGuiCol.SliderGrabActive, VioletHover),
         (ImGuiCol.ScrollbarGrab, Border), (ImGuiCol.ScrollbarGrabHovered, PanelActive), (ImGuiCol.ScrollbarBg, Background),

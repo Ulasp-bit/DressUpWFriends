@@ -20,14 +20,13 @@ public sealed partial class MainWindow
     /// </summary>
     private void DrawBodyEditor(int index)
     {
-        ImGui.TextUnformatted("Customize+:");
-        ImGui.SameLine();
-        ImGui.TextColored(Grey, "temporary, your saved profiles are never changed");
+        Theme.Heading("Profile");
+        Wrapped(Grey, "Temporary: your saved Customize+ profiles are never changed.");
 
         if (bodyProfiles is null) ReloadBodyProfiles();
         if (bodyProfiles is null)
         {
-            ImGui.TextColored(Red, "Customize+ isn't available. Check the Status tab.");
+            ImGui.TextColored(Red, "Customize+ isn't available. Check the Plugins chip at the top.");
             if (ImGui.Button("Try again")) ReloadBodyProfiles();
             return;
         }
@@ -73,14 +72,7 @@ public sealed partial class MainWindow
         ImGui.SameLine();
         if (ImGui.Button("100%##bodyScaleReset")) Report(dresser.SetBody(index, dresser.BodyProfileId, 1f));
 
-        var editing = bodyEditorOpen;
-        if (editing) ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetColorU32(ImGuiCol.ButtonActive));
-        if (ImGui.Button(bodyEditorOpen ? "Edit bones <<" : "Edit bones >>")) bodyEditorOpen = !bodyEditorOpen;
-        if (editing) ImGui.PopStyleColor();
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Edit every bone live, like in Customize+.");
-        if (bodyEditorOpen) sideBody = index;
-        ImGui.SameLine();
-
+        ImGui.Spacing();
         ImGui.BeginDisabled(!dresser.HasBodyChanges);
         if (ImGui.Button("Reset body")) Report(dresser.ResetBody());
         ImGui.EndDisabled();
@@ -100,17 +92,10 @@ public sealed partial class MainWindow
     /// El editor de huesos, pegado a la derecha de la ventana principal. Cada cambio se ve al momento
     /// (se manda a C+ como perfil temporal, a lo sumo cada 33 ms y al soltar).
     /// </summary>
-    private void DrawSideBody()
+    /// <summary>Los huesos, dentro de la página de Customize+ (antes era una ventana aparte).</summary>
+    private void DrawBonesPanel(int index)
     {
-        if (sideBody is not { } index) return;
-        var pos = ImGui.GetWindowPos();
-        var size = ImGui.GetWindowSize();
-        ImGui.SetNextWindowPos(pos with { X = pos.X + size.X });
-        ImGui.SetNextWindowSize(new Vector2(470, size.Y));
-        var open = true;
-        const ImGuiWindowFlags flags = ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoCollapse
-            | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoDocking;
-        if (ImGui.Begin("Body editor (Customize+)###DressUpWFriendsBodyEditor", ref open, flags))
+        Theme.Heading("Bones");
         {
             if (skeletonBones is null || DateTime.UtcNow > skeletonReadAt)
             {
@@ -139,8 +124,6 @@ public sealed partial class MainWindow
             }
             FlushBone(index);
         }
-        ImGui.End();
-        if (!open) bodyEditorOpen = false;
     }
 
     private bool BoneExists(string bone) => skeletonBones is null || skeletonBones.Contains(bone);
