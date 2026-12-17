@@ -147,16 +147,6 @@ public sealed class SettingsWindow : Window
             save();
         }
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("A small notification in the corner of the screen with a progress bar.\nIt shows even when this window is closed.");
-
-        var seconds = (float)config.MessageSeconds;
-        ImGui.SetNextItemWidth(220 * ImGuiHelpers.GlobalScale);
-        if (ImGui.SliderFloat("How long messages stay##messageSeconds", ref seconds, 2f, 20f, "%.0f s"))
-        {
-            config.MessageSeconds = Math.Round(seconds);
-        }
-        if (ImGui.IsItemDeactivatedAfterEdit()) save();
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("The message at the bottom of the window (for example \"Saved\").");
-
     }
 
     // ---------------------------------------------------------------- Carpeta de Penumbra

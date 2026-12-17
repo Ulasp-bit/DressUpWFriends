@@ -26,9 +26,6 @@ public sealed class Configuration : IPluginConfiguration
     // Notificaciones en la esquina con barra mientras llegan o se envían mods.
     public bool ShowTransferNotifications { get; set; } = true;
 
-    // Cuántos segundos se ve el mensaje de abajo antes de desaparecer.
-    public double MessageSeconds { get; set; } = Windows.UiText.DefaultMessageSeconds;
-
     // Al terminar la sesión, preguntar si guardar el look (si no, se descarta lo de la pareja).
     public bool AskToSaveOnEnd { get; set; } = true;
 
