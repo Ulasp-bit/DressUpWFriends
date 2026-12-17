@@ -515,8 +515,12 @@ public sealed class PartnerLink : IDisposable
             }
             else
             {
-                if (task.Exception is { } e) log.Warning(e, "Could not prepare a mod for your partner.");
-                results.Enqueue(($"Couldn't read the files of \"{op.Name}\".", true));
+                if (task.Exception is { } e)
+                {
+                    log.Warning(e, "Could not prepare a mod for your partner.");
+                    results.Enqueue(($"Couldn't read the files of \"{op.Name}\".", true));
+                }
+                else results.Enqueue(($"\"{op.Name}\" has no gear files to send with those options.", true));
             }
         }
 

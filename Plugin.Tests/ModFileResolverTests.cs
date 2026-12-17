@@ -120,6 +120,37 @@ public class ModFileResolverTests
         Assert.Equal(["chara/x.tex"], ModFileResolver.Resolve(Names(mod), Folder(mod), Opt()).Files.Keys);
     }
 
+    [Fact]
+    public void Penumbra_1_7_meta_json_is_read()
+    {
+        // Desde Penumbra 1.7 todo va en meta.json: DefaultData + Groups (en orden).
+        var meta = """
+            {"FileVersion":4,"Name":"Suit",
+             "DefaultData":{"Version":4,"Files":{"chara/base.tex":"base.tex"},"FileSwaps":{"chara/s.tex":"chara/t.tex"}},
+             "Groups":[
+               {"Type":"Single","Name":"Chest","Options":[{"Name":"Small","Files":{"chara/x.mdl":"small.mdl"}},{"Name":"Big","Files":{"chara/x.mdl":"big.mdl"}}]},
+               {"Type":"Imc","Name":"Bottom","Options":[{"Name":"A","AttributeMask":1}]},
+               {"Type":"Multi","Name":"Extras","DefaultSettings":1,"Options":[{"Name":"Belt","Files":{"chara/belt.mdl":"belt.mdl"}}]}]}
+            """;
+        var mod = new Dictionary<string, string> { ["meta.json"] = meta, ["default_mod.json.bak"] = "{}" };
+        var result = ModFileResolver.Resolve(Names(mod), Folder(mod), Opt(("Chest", ["Big"])));
+        Assert.Equal("base.tex", result.Files["chara/base.tex"]);
+        Assert.Equal("big.mdl", result.Files["chara/x.mdl"]);
+        Assert.Equal("belt.mdl", result.Files["chara/belt.mdl"]);
+        Assert.Equal("chara/t.tex", result.Swaps["chara/s.tex"]);
+    }
+
+    [Fact]
+    public void Old_format_wins_when_default_mod_json_exists()
+    {
+        var mod = new Dictionary<string, string>
+        {
+            ["meta.json"] = """{"FileVersion":3,"Name":"Old"}""",
+            ["default_mod.json"] = """{"Files":{"chara/a.tex":"a.tex"}}""",
+        };
+        Assert.Equal(["chara/a.tex"], ModFileResolver.Resolve(Names(mod), Folder(mod), Opt()).Files.Keys);
+    }
+
     [Theory]
     [InlineData("chara/equipment/e0001/model/c0201e0001_top.mdl", true)]
     [InlineData("chara/human/c0201/obj/body/b0001/texture/x.tex", true)]

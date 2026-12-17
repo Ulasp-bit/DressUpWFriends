@@ -6,9 +6,12 @@ namespace DressUpWFriends.Plugin.Mods;
 public sealed record ModFiles(IReadOnlyDictionary<string, string> Files, IReadOnlyDictionary<string, string> Swaps);
 
 /// <summary>
-/// Lee el formato de carpeta de Penumbra (default_mod.json + group_*.json) y calcula qué archivos
+/// Lee el formato de carpeta de Penumbra y calcula qué archivos
 /// quedan activos con las opciones elegidas, como lo haría Penumbra. Así mandamos solo esos archivos
 /// (no el mod entero) y la pareja ve exactamente lo que elegiste.
+///
+/// Formatos: hasta Penumbra 1.6, default_mod.json + group_*.json. Desde 1.7, todo en meta.json
+/// (DefaultData + Groups, en orden); los archivos viejos quedan como .bak y se ignoran.
 ///
 /// Prioridad: lo de los grupos gana sobre default_mod; entre grupos, el de mayor "Priority"
 /// (a igual prioridad, el que va después en el orden de archivos); dentro de un grupo Multi, igual
@@ -17,6 +20,7 @@ public sealed record ModFiles(IReadOnlyDictionary<string, string> Files, IReadOn
 public static class ModFileResolver
 {
     public const string DefaultFile = "default_mod.json";
+    public const string MetaFile = "meta.json";
 
     /// <param name="fileNames">Nombres de los archivos .json en la raíz del mod.</param>
     /// <param name="readText">Lee uno de esos archivos (null si no se puede).</param>
@@ -24,16 +28,38 @@ public static class ModFileResolver
     public static ModFiles Resolve(IEnumerable<string> fileNames, Func<string, string?> readText,
         IReadOnlyDictionary<string, IReadOnlyList<string>> options)
     {
+        var names = fileNames.ToList();
+        JObject? defaults;
+        List<JObject> groupList;
+        var oldGroups = names
+            .Where(n => n.StartsWith("group_", StringComparison.OrdinalIgnoreCase) && n.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (names.Contains(DefaultFile, StringComparer.OrdinalIgnoreCase) || oldGroups.Count > 0)
+        {
+            defaults = names.Contains(DefaultFile, StringComparer.OrdinalIgnoreCase) ? Parse(readText(DefaultFile)) : null;
+            groupList = oldGroups
+                .Order(StringComparer.OrdinalIgnoreCase)
+                .Select(n => Parse(readText(n)))
+                .OfType<JObject>()
+                .ToList();
+        }
+        else
+        {
+            var meta = Parse(readText(MetaFile));
+            defaults = meta?["DefaultData"] as JObject;
+            groupList = (meta?["Groups"] as JArray ?? []).OfType<JObject>().ToList();
+        }
+        return Resolve(defaults, groupList, options);
+    }
+
+    private static ModFiles Resolve(JObject? defaults, List<JObject> groupList, IReadOnlyDictionary<string, IReadOnlyList<string>> options)
+    {
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
         var swaps = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        if (Parse(readText(DefaultFile)) is { } defaults) Apply(defaults, files, swaps);
+        if (defaults is not null) Apply(defaults, files, swaps);
 
-        var groups = fileNames
-            .Where(n => n.StartsWith("group_", StringComparison.OrdinalIgnoreCase) && n.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
-            .Order(StringComparer.OrdinalIgnoreCase)
-            .Select(n => Parse(readText(n)))
-            .OfType<JObject>()
+        var groups = groupList
             .Select((g, order) => (Group: g, Order: order))
             .OrderBy(g => Priority(g.Group))
             .ThenBy(g => g.Order);

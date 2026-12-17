@@ -1167,7 +1167,16 @@ public sealed class MainWindow : Window
         try
         {
             // Solo actualiza los datos: no cambia de vista (antes cerraba el panel de Customize+).
-            (worn, materials) = glamourer.GetOutfit(index);
+            if (dressPartner)
+            {
+                // Lo que lleva tu pareja, según su propio juego (en tu PC su Glamourer puede estar bloqueado por Mare).
+                var state = GlamourerShare.Decode(link.PartnerLook.Glamour);
+                (worn, materials) = (GlamourerStateReader.ReadEquipment(state), AdvancedDyeJson.Read(state));
+            }
+            else
+            {
+                (worn, materials) = glamourer.GetOutfit(index);
+            }
             SyncDyes();
             liveTablesRefreshAt = DateTime.UtcNow.AddMilliseconds(300); // por si cambió la prenda
         }
