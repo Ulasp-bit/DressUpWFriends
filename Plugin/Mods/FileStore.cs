@@ -9,16 +9,20 @@ namespace DressUpWFriends.Plugin.Mods;
 public sealed class FileStore
 {
     private static readonly TimeSpan KeepFor = TimeSpan.FromDays(30);
+    // Lo más que ocupa la caché en el disco; al abrir el juego se borra lo más viejo hasta quedar debajo.
+    public const long DefaultMaxCacheBytes = 5L * 1024 * 1024 * 1024;
 
     private readonly string cacheDir;
     private readonly ConcurrentDictionary<string, string> cached = new();   // hash → archivo en la caché
     private readonly ConcurrentDictionary<string, string> local = new();    // hash → archivo de tus mods
     private readonly ConcurrentDictionary<string, (long Size, DateTime Time, string Hash)> hashes = new(); // ruta → hash ya calculado
+    private readonly ConcurrentDictionary<string, byte> touched = new();     // archivos de la caché ya marcados como usados
 
-    public FileStore(string cacheDir)
+    public FileStore(string cacheDir, long maxCacheBytes = DefaultMaxCacheBytes)
     {
         this.cacheDir = cacheDir;
         Directory.CreateDirectory(cacheDir);
+        var kept = new List<FileInfo>();
         foreach (var file in Directory.EnumerateFiles(cacheDir))
         {
             try
@@ -32,6 +36,23 @@ public sealed class FileStore
                 }
                 var hash = Path.GetFileNameWithoutExtension(file);
                 if (ModPack.IsHash(hash)) cached[hash] = file;
+                kept.Add(info);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        // Si pasa del límite, fuera lo que hace más que no se usa.
+        var total = kept.Sum(f => f.Length);
+        foreach (var info in kept.OrderBy(f => f.LastWriteTimeUtc))
+        {
+            if (total <= maxCacheBytes) break;
+            try
+            {
+                var length = info.Length;
+                info.Delete();
+                total -= length;
+                cached.TryRemove(Path.GetFileNameWithoutExtension(info.Name), out _);
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
@@ -235,9 +256,12 @@ public sealed class FileStore
         {
             if (PathOf(file.Hash) is not { } path) return null;
             result[gamePath] = path;
-            if (cached.ContainsKey(file.Hash))
-                try { File.SetLastWriteTimeUtc(path, DateTime.UtcNow); } catch (Exception) { /* solo es para no borrarlo por viejo */ }
         }
+        // Se marcan como usados (para no borrarlos por viejos) una sola vez por sesión: escribir la fecha
+        // cada vez que se revisa un paquete serían miles de escrituras inútiles en el disco.
+        foreach (var file in pack.Files.Values)
+            if (cached.TryGetValue(file.Hash, out var path) && touched.TryAdd(file.Hash, 0))
+                try { File.SetLastWriteTimeUtc(path, DateTime.UtcNow); } catch (Exception) { /* solo es para no borrarlo por viejo */ }
         return result;
     }
 

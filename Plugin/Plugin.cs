@@ -133,11 +133,17 @@ public sealed class Plugin : IDalamudPlugin
     private void ToggleSettings() => settingsWindow.Toggle();
 
     // La sesión con la pareja se atiende en el hilo del juego (Glamourer, Penumbra y C+ se llaman desde aquí).
+    private readonly LogThrottle tickErrors = new(TimeSpan.FromMinutes(1));
+
     private void OnFrameworkUpdate(IFramework _)
     {
         temporaryMods.RemoveLeftovers();
         try { link.Tick(); }
-        catch (Exception e) { Log.Warning(e, "Partner session error."); }
+        catch (Exception e)
+        {
+            if (tickErrors.ShouldLog(DateTime.UtcNow, out var skipped))
+                Log.Warning(e, skipped > 0 ? $"Partner session error (and {skipped} more since the last one)." : "Partner session error.");
+        }
         // Tu pareja se fue y llevas cosas suyas: la ventana se abre para ofrecer guardar el look.
         if (link.OfferSave && !mainWindow.IsOpen) mainWindow.IsOpen = true;
         // Abrir la ventana cuando tu pareja se conecta (ajuste).

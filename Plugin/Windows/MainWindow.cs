@@ -161,6 +161,7 @@ public sealed partial class MainWindow : Window
 
     // Para el log: qué acción hubo en el último cuadro lento (sin datos personales).
     private string? lastAction;
+    private readonly LogThrottle slowFrames = new(TimeSpan.FromSeconds(30));
 
     public override void Draw()
     {
@@ -170,7 +171,7 @@ public sealed partial class MainWindow : Window
         finally
         {
             // Un cuadro de más de 100 ms se nota en el juego: dejar en el log qué parte tardó.
-            if (watch.ElapsedMilliseconds > 100)
+            if (watch.ElapsedMilliseconds > 100 && slowFrames.ShouldLog(DateTime.UtcNow, out _))
                 log.Information($"Slow window frame: {watch.ElapsedMilliseconds} ms ({string.Join(", ", frameParts.Select(p => $"{p.Name} {p.Ms} ms"))})" +
                                 (lastAction is null ? "." : $", after: {lastAction}"));
             frameParts.Clear();
