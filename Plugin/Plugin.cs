@@ -85,6 +85,7 @@ public sealed class Plugin : IDalamudPlugin
         // El tema se llamaba "Morado Cyberpunk": quien lo tenía guardado sigue con el mismo.
         if (config.ThemeName == "Morado Cyberpunk") config.ThemeName = ThemePresets.Default.Name;
         Theme.Current = ThemePresets.Get(config.ThemeName);
+        _ = Task.Run(() => { try { SignalRRelayTransport.WarmUp(); } catch (Exception) { } });
         settingsWindow = new SettingsWindow(link, config, () => PluginInterface.SavePluginConfig(config));
         windows.AddWindow(settingsWindow);
 

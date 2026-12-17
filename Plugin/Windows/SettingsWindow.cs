@@ -159,7 +159,6 @@ public sealed class SettingsWindow : Window
         if (ImGui.IsItemDeactivatedAfterEdit()) save();
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("The message at the bottom of the window (for example \"Saved\").");
 
-        Wrapped(Theme.TextSoft, "What your partner can change on you is on the Partner page; it is remembered for every session.");
     }
 
     // ---------------------------------------------------------------- Carpeta de Penumbra

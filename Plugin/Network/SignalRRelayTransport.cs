@@ -62,6 +62,14 @@ public sealed class SignalRRelayTransport : IRelayTransport, IBlobTransport, IAs
     public event Action<string, string, long>? BlobOffered;
     public event Action<string, string>? BlobAccepted;
 
+    /// Carga y compila las piezas de SignalR sin conectarse a nada (se llama al cargar el plugin, en segundo plano),
+    /// para que "Create a code" no congele la pantalla la primera vez.
+    public static void WarmUp()
+    {
+        var connection = new HubConnectionBuilder().WithUrl(new Uri("https://localhost/")).Build();
+        _ = connection.DisposeAsync();
+    }
+
     public Task ConnectAsync() =>
         connection.State == HubConnectionState.Disconnected ? connection.StartAsync() : Task.CompletedTask;
 

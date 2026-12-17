@@ -294,6 +294,7 @@ public sealed class PartnerLink : IDisposable
     private void Start(Func<PartnerSession, Task> action)
     {
         if (State != SessionState.Offline) return;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         EndPartner();
         if (session is { } old)
         {
@@ -308,7 +309,10 @@ public sealed class PartnerLink : IDisposable
             return;
         }
         session = newSession(uri.ToString());
-        _ = Run(() => action(session));
+        // Conectar (cargar la red, TLS...) va en segundo plano: en el hilo del juego congelaba la pantalla.
+        var started = session;
+        _ = Task.Run(() => Run(() => action(started)));
+        if (watch.ElapsedMilliseconds > 50) log.Information($"Starting the session took {watch.ElapsedMilliseconds} ms on the game thread.");
     }
 
     private void Handle(SessionMessage message)
