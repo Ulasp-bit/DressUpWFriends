@@ -44,15 +44,15 @@ public sealed class TransferRegistry(TimeProvider time)
     {
         hash = (hash ?? "").Trim().ToUpperInvariant();
         if (hash.Length != 64 || !hash.All(Uri.IsHexDigit))
-            throw new HubException("El hash debe ser SHA-256 en hexadecimal (64 caracteres).");
+            throw new HubException("The hash must be a SHA-256 in hex (64 characters).");
         if (size <= 0 || size > RelayLimits.MaxBlobBytes)
-            throw new HubException($"El archivo debe pesar entre 1 byte y {RelayLimits.MaxBlobBytes / (1024 * 1024)} MB.");
+            throw new HubException($"Files must be between 1 byte and {RelayLimits.MaxBlobBytes / (1024 * 1024)} MB.");
 
         lock (gate)
         {
             PurgeExpired();
             if (transfers.Values.Count(t => t.SenderConnectionId == senderConnectionId) >= RelayLimits.MaxActiveTransfersPerSender)
-                throw new HubException("Demasiados envíos activos. Espera a que terminen los anteriores.");
+                throw new HubException("Too many active transfers. Wait for the previous ones to finish.");
 
             var transfer = new Transfer
             {
@@ -74,9 +74,9 @@ public sealed class TransferRegistry(TimeProvider time)
         lock (gate)
         {
             if (!transfers.TryGetValue(transferId ?? "", out var transfer) || transfer.ReceiverConnectionId != connectionId)
-                throw new HubException("Ese envío no existe o no es para ti.");
+                throw new HubException("That transfer does not exist or is not for you.");
             if (transfer.DownloadToken is not null)
-                throw new HubException("Ese envío ya fue aceptado.");
+                throw new HubException("That transfer was already accepted.");
 
             transfer.UploadToken = NewToken();
             transfer.DownloadToken = NewToken();

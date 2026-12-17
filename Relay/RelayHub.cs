@@ -52,7 +52,7 @@ public sealed class RelayHub(SessionRegistry sessions, TransferRegistry transfer
     {
         kind = (kind ?? "").Trim();
         if (kind.Length is 0 or > RelayLimits.MaxKindLength)
-            throw new HubException("Tipo de mensaje inválido.");
+            throw new HubException("Invalid message type.");
         return Clients.Client(RequirePartner()).SendAsync(Protocol.Events.Message, kind, payload ?? "");
     }
 
@@ -97,7 +97,7 @@ public sealed class RelayHub(SessionRegistry sessions, TransferRegistry transfer
     }
 
     private string RequirePartner() =>
-        sessions.PartnerOf(Me) ?? throw new HubException("No estás emparejado con nadie.");
+        sessions.PartnerOf(Me) ?? throw new HubException("You are not paired with anyone.");
 
     /// <summary>La IP real del cliente (Caddy la pasa en X-Forwarded-For). Solo se usa para límites en memoria.</summary>
     private static string ClientKeyOf(HubCallerContext context) =>

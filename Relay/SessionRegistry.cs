@@ -29,7 +29,7 @@ public sealed class SessionRegistry(TimeProvider time)
         lock (gate)
         {
             if (partners.ContainsKey(connectionId))
-                throw new HubException("Ya estás en una sesión. Sal de ella antes de crear otro código.");
+                throw new HubException("You are already in a session. Leave it before creating a new code.");
 
             RemoveCodesOf(connectionId);
             PurgeExpiredCodes();
@@ -55,15 +55,15 @@ public sealed class SessionRegistry(TimeProvider time)
             var now = time.GetUtcNow();
             var failures = RecentFailures(clientKey, now);
             if (failures.Count >= RelayLimits.MaxFailedJoins)
-                throw new HubException("Demasiados intentos fallidos. Espera unos minutos.");
+                throw new HubException("Too many failed attempts. Please wait a few minutes.");
             if (partners.ContainsKey(connectionId))
-                throw new HubException("Ya estás en una sesión.");
+                throw new HubException("You are already in a session.");
 
             PurgeExpiredCodes();
             if (!codes.TryGetValue(code, out var pending) || pending.HostConnectionId == connectionId)
             {
                 failures.Enqueue(now);
-                throw new HubException("El código no existe o ya expiró.");
+                throw new HubException("That code does not exist or has expired.");
             }
 
             codes.Remove(code); // un solo uso

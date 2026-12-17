@@ -55,7 +55,7 @@ public static class BlobEndpoints
         if (http.Request.ContentLength is { } declared && declared != transfer.Size)
         {
             transfers.Complete(transfer, success: false);
-            return Results.BadRequest("El tamaño no coincide con el ofrecido.");
+            return Results.BadRequest("Size does not match the offer.");
         }
 
         Stream receiver;
@@ -75,7 +75,7 @@ public static class BlobEndpoints
             if (!copied)
             {
                 transfers.Complete(transfer, success: false);
-                return Results.BadRequest("El tamaño no coincide con el ofrecido.");
+                return Results.BadRequest("Size does not match the offer.");
             }
             await receiver.FlushAsync(http.RequestAborted);
         }

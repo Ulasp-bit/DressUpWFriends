@@ -50,7 +50,7 @@ public class PairingTests : IAsyncLifetime
         // Aunque ahora acierte el código real, desde esa IP queda bloqueado un rato.
         var lucky = await relay.ConnectAsync("Atacante5");
         var error = await Assert.ThrowsAsync<HubException>(() => lucky.Invoke<object>(Protocol.Methods.JoinPair, code));
-        Assert.Contains("Demasiados", error.Message);
+        Assert.Contains("Too many", error.Message);
     }
 
     [Fact]
@@ -85,7 +85,7 @@ public class PairingTests : IAsyncLifetime
     {
         var dresser = await relay.ConnectAsync("Vestidor");
         var error = await Assert.ThrowsAsync<HubException>(() => dresser.Invoke<object>(Protocol.Methods.JoinPair, "ZZZZZZ"));
-        Assert.Contains("código", error.Message);
+        Assert.Contains("code", error.Message);
     }
 
     [Fact]
