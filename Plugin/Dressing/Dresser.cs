@@ -22,16 +22,13 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
     /// <summary>Mods que activamos (por carpeta), para mostrarlos como puestos.</summary>
     private readonly HashSet<string> activeMods = [];
 
-    public bool IsModActive(string modDirectory) => activeMods.Contains(modDirectory) || wornPacks.ContainsKey(modDirectory);
+    public bool IsModActive(string modDirectory) => activeMods.Contains(modDirectory);
 
     /// <summary>Tus mods que activamos, con las opciones (null = las que ya tenías): para mandarlos a la pareja.</summary>
     private readonly Dictionary<string, (ModRef Mod, IReadOnlyDictionary<string, IReadOnlyList<string>>? Options)> ownMods = [];
 
-    /// <summary>Mods que te mandó tu pareja (archivos montados como mod temporal), por carpeta del mod.</summary>
-    private readonly Dictionary<string, (Guid Collection, ModPack Pack)> wornPacks = [];
 
     public IReadOnlyCollection<(ModRef Mod, IReadOnlyDictionary<string, IReadOnlyList<string>>? Options)> OwnMods => ownMods.Values;
-    public IEnumerable<ModPack> WornPacks => wornPacks.Values.Select(w => w.Pack);
 
     /// <summary>Filas de tinte avanzado que cambiamos (al revertir, se devuelven al valor del juego).</summary>
     private readonly HashSet<MaterialRow> touchedRows = [];
@@ -53,7 +50,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
     public float BodyScale { get; private set; } = 1f;
     public bool HasBodyChanges => bodyIndex is not null;
 
-    public bool HasChanges => snapshot.HasChanges || modCollections.Count > 0 || wornPacks.Count > 0 || touchedRows.Count > 0 || bodyIndex is not null;
+    public bool HasChanges => snapshot.HasChanges || modCollections.Count > 0 || touchedRows.Count > 0 || bodyIndex is not null;
 
     public ActionResult Dress(int objectIndex, EquipSlot slot, ulong itemId, byte dye1, byte dye2)
     {
@@ -85,38 +82,6 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         // Si la prenda ya estaba puesta, Glamourer no redibuja: hay que hacerlo para cargar los archivos del mod.
         penumbra.Redraw(objectIndex);
         return result.IsError ? result : new ActionResult($"Wearing it with \"{mod.Name}\".", false);
-    }
-
-    /// <summary>
-    /// Te pone un mod que te mandó tu pareja: monta sus archivos (ya descargados y verificados) en tu
-    /// colección y, si viene una prenda, te la pone. Sin prenda solo se cambian los archivos (otras opciones).
-    /// </summary>
-    public ActionResult WearPack(int objectIndex, ModPack pack, Dictionary<string, string> redirections,
-        (EquipSlot Slot, ulong ItemId, byte Dye1, byte Dye2)? item)
-    {
-        if (!snapshot.BeforeChange(() => glamourer.CaptureState(objectIndex)))
-            return new ActionResult("Could not save your current look, so nothing was changed.", true);
-        if (penumbra.CollectionOf(objectIndex) is not { } collection)
-            return new ActionResult("Penumbra isn't ready.", true);
-
-        RemovePack(pack.Directory);
-        var ec = penumbra.AddFiles(PackTag(pack.Directory), collection, redirections, pack.Manipulations);
-        if (ec is not (PenumbraApiEc.Success or PenumbraApiEc.NothingChanged))
-            return new ActionResult(PenumbraIpc.Describe(ec), true);
-        wornPacks[pack.Directory] = (collection, pack);
-
-        var result = item is { } i ? Dress(objectIndex, i.Slot, i.ItemId, i.Dye1, i.Dye2) : new ActionResult("", false);
-        penumbra.Redraw(objectIndex);
-        return result.IsError ? result : new ActionResult($"Wearing \"{pack.Name}\" from your partner.", false);
-    }
-
-    private static string PackTag(string directory) => $"DressUpWFriends: {directory}";
-
-    private void RemovePack(string directory)
-    {
-        if (!wornPacks.Remove(directory, out var worn)) return;
-        try { penumbra.RemoveFiles(PackTag(directory), worn.Collection); }
-        catch (Exception) { /* Penumbra descargado */ }
     }
 
     public ActionResult RevertAll(int objectIndex)
@@ -333,7 +298,6 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         modCollections.Add(collection);
         activeMods.Add(mod.Directory);
         ownMods[mod.Directory] = (mod, options);
-        RemovePack(mod.Directory); // tu propio mod reemplaza al que te mandaron con la misma carpeta
         return null;
     }
 
@@ -347,9 +311,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
 
     private bool RemoveTemporaryMods()
     {
-        var hadPacks = wornPacks.Count > 0;
-        foreach (var directory in wornPacks.Keys.ToList()) RemovePack(directory);
-        if (modCollections.Count == 0) return hadPacks;
+        if (modCollections.Count == 0) return false;
         foreach (var collection in modCollections)
         {
             try { penumbra.RemoveOurTemporaryMods(collection); }

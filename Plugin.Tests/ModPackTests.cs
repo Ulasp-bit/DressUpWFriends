@@ -73,23 +73,4 @@ public class ModPackTests
         Assert.Null(ModPack.FromJson(new JObject { ["dir"] = "x", ["name"] = "x" }));
         Assert.Null(ModPack.FromJson(new JArray()));
     }
-
-    [Fact]
-    public void A_mod_order_carries_its_pack()
-    {
-        var op = new Network.ModOp(Dressing.EquipSlot.Body, "My Mod", "My Mod", 42, 1, 2, null, false, Pack());
-        var back = (Network.ModOp)Network.PartnerOpCodec.Decode(Network.PartnerOpCodec.Encode(op))!;
-        Assert.Equal(new FileRef(HashA, 1234), back.Pack!.Files["chara/equipment/e0001/model/c0201e0001_top.mdl"]);
-    }
-
-    [Fact]
-    public void A_mod_order_with_a_bad_pack_is_dropped()
-    {
-        var json = Network.PartnerOpCodec.Encode(new Network.ModOp(Dressing.EquipSlot.Body, "My Mod", "My Mod", 42, 1, 2, null, false, Pack()));
-        json["pack"]!["files"]!["ui/x.tex"] = new JArray(HashA, 1);
-        Assert.Null(Network.PartnerOpCodec.Decode(json));
-
-        json = Network.PartnerOpCodec.Encode(new Network.ModOp(Dressing.EquipSlot.Body, "Other", "Other", 42, 1, 2, null, false, Pack()));
-        Assert.Null(Network.PartnerOpCodec.Decode(json)); // el paquete es de otro mod
-    }
 }

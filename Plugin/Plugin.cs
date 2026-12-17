@@ -37,6 +37,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly Dresser dresser;
     private readonly Configuration config;
     private readonly PartnerLink link;
+    private readonly TemporaryMods temporaryMods;
 
     // Se llena en segundo plano; "volatile" para que el hilo de la UI vea el valor nuevo en cuanto esté listo.
     private volatile Catalogs? catalogs;
@@ -51,7 +52,8 @@ public sealed class Plugin : IDalamudPlugin
         dresser = new Dresser(glamourer, penumbra, customizePlus);
         config = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
         var fileStore = new FileStore(Path.Combine(PluginInterface.GetPluginConfigDirectory(), "files"));
-        link = new PartnerLink(config, () => PluginInterface.SavePluginConfig(config), glamourer, customizePlus, dresser, penumbra, fileStore, Log,
+        temporaryMods = new TemporaryMods(config, () => PluginInterface.SavePluginConfig(config), penumbra);
+        link = new PartnerLink(config, () => PluginInterface.SavePluginConfig(config), glamourer, customizePlus, dresser, penumbra, fileStore, temporaryMods, Log,
             LocalPlayer, NearbyPlayers);
         Framework.Update += OnFrameworkUpdate;
         ClientState.Logout += OnLogout;
@@ -123,6 +125,7 @@ public sealed class Plugin : IDalamudPlugin
     // La sesión con la pareja se atiende en el hilo del juego (Glamourer, Penumbra y C+ se llaman desde aquí).
     private void OnFrameworkUpdate(IFramework _)
     {
+        temporaryMods.RemoveLeftovers();
         try { link.Tick(); }
         catch (Exception e) { Log.Warning(e, "Partner session error."); }
     }
@@ -147,6 +150,7 @@ public sealed class Plugin : IDalamudPlugin
     {
         link.Leave();
         dresser.Cleanup();
+        temporaryMods.RemoveAll(); // los mods de tu pareja que no guardaste
     }
 
     public void Dispose()
@@ -156,6 +160,7 @@ public sealed class Plugin : IDalamudPlugin
         mainWindow.Shutdown();
         // Sin esto, los mods activados temporalmente seguirían activos hasta reiniciar el juego.
         dresser.Cleanup();
+        temporaryMods.RemoveAll();
         ClientState.Logout -= OnLogout;
         Commands.RemoveHandler(Command);
         PluginInterface.UiBuilder.OpenConfigUi -= ToggleMainWindow;

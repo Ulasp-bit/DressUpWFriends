@@ -1319,22 +1319,9 @@ public sealed class MainWindow : Window
 
     private void DrawPartnerConnected()
     {
-        ImGui.TextUnformatted("Verification code:");
-        ImGui.SetWindowFontScale(2f);
-        ImGui.TextUnformatted(link.VerificationCode ?? "");
-        ImGui.SetWindowFontScale(1f);
-
-        if (!link.Confirmed)
-        {
-            ImGui.TextWrapped("Ask your friend which code they see (in game chat or voice). If it's the same, nobody is in the middle and you can continue.");
-            if (ImGui.Button("Codes match")) link.Confirm();
-            ImGui.SameLine();
-            if (ImGui.Button("They don't match")) link.Leave();
-            return;
-        }
         if (!link.Ready)
         {
-            ImGui.TextColored(Grey, "Waiting for your friend to confirm the code...");
+            ImGui.TextColored(Grey, "Connecting to your friend...");
             if (ImGui.Button("Leave")) link.Leave();
             return;
         }
@@ -1364,6 +1351,8 @@ public sealed class MainWindow : Window
         changed |= ImGui.Checkbox("Dyes", ref dyes);
         ImGui.SameLine();
         changed |= ImGui.Checkbox("Penumbra mods", ref mods);
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Mods your partner sends are added to your Penumbra (in a DressUpWFriends folder)\nand removed when you log out, unless you save the look.");
         ImGui.SameLine();
         changed |= ImGui.Checkbox("Body (Customize+)", ref body);
         if (changed) link.SetPermissions(new Permissions { Gear = gear, Dyes = dyes, Mods = mods, Body = body });

@@ -63,6 +63,141 @@ public sealed class FileStore
     }
 
     /// <summary>
+    /// La lista de un mod tuyo entero, para instalarlo en el Penumbra de tu pareja (en un hilo aparte:
+    /// calcular hashes tarda). Los archivos quedan registrados para mandarlos cuando los pida, y la lista
+    /// misma queda guardada como un archivo más (viaja igual, cifrada).
+    /// </summary>
+    public (ModBundle Bundle, BundleRef Ref) BuildBundle(string modRoot, string modDirectory, string modName)
+    {
+        if (!ModBundle.IsSafeDirectory(modDirectory)) throw new InvalidDataException("That mod's folder name can't be sent.");
+        var folder = ModFolder(modRoot, modDirectory);
+        if (!Directory.Exists(folder)) throw new DirectoryNotFoundException("The mod folder was not found.");
+
+        var files = new Dictionary<string, FileRef>(StringComparer.OrdinalIgnoreCase);
+        foreach (var full in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(folder, full).Replace('\\', '/');
+            if (!ModBundle.IsSafeFile(relative)) continue; // .bak, ejecutables, nombres raros: no viajan
+            var info = new FileInfo(full);
+            if (info.Length > ModPack.MaxFileBytes) throw new InvalidDataException("A file of that mod is too big to send.");
+            var hash = HashOf(info);
+            local[hash] = full;
+            files[relative] = new FileRef(hash, info.Length);
+            if (files.Count > ModBundle.MaxFiles) throw new InvalidDataException("That mod has too many files to send.");
+        }
+        var bundle = new ModBundle(modDirectory, modName, files);
+        if (files.Count == 0) throw new InvalidDataException("That mod has no files to send.");
+        if (bundle.TotalBytes > ModBundle.MaxTotalBytes) throw new InvalidDataException("That mod is too big to send (over 2 GB).");
+
+        var json = System.Text.Encoding.UTF8.GetBytes(bundle.ToJson().ToString(Newtonsoft.Json.Formatting.None));
+        if (json.Length > BundleRef.MaxSize) throw new InvalidDataException("That mod has too many files to send.");
+        var listHash = Network.BlobCrypto.Sha256Hex(new MemoryStream(json));
+        var listFile = Path.Combine(cacheDir, listHash + ".json");
+        if (!File.Exists(listFile)) File.WriteAllBytes(listFile, json);
+        cached[listHash] = listFile;
+        return (bundle, new BundleRef(listHash, json.Length));
+    }
+
+    /// <summary>La lista de un mod que te mandaron (ya descargada y verificada), validada; null si es rara.</summary>
+    public ModBundle? ReadBundle(BundleRef reference)
+    {
+        if (PathOf(reference.Hash) is not { } path) return null;
+        try
+        {
+            var info = new FileInfo(path);
+            if (info.Length != reference.Size) return null;
+            return ModBundle.FromJson(Newtonsoft.Json.Linq.JToken.Parse(File.ReadAllText(path)));
+        }
+        catch (Exception) { return null; }
+    }
+
+    /// <summary>Los archivos del mod que todavía no tienes (uno por hash).</summary>
+    public List<(string Hash, long Size, string Extension)> Missing(ModBundle bundle) =>
+        bundle.Files
+            .Where(f => !Has(f.Value.Hash))
+            .DistinctBy(f => f.Value.Hash)
+            .Select(f => (f.Value.Hash, f.Value.Size, Path.GetExtension(f.Key)))
+            .ToList();
+
+    /// <summary>
+    /// Si ya tienes ese mod instalado igualito (misma carpeta o la "(from partner)" de antes), su carpeta;
+    /// si no, null. Sus archivos quedan registrados, así no se vuelven a descargar.
+    /// </summary>
+    public string? FindInstalled(string modRoot, ModBundle bundle)
+    {
+        foreach (var candidate in Candidates(bundle.Directory))
+        {
+            var folder = ModFolder(modRoot, candidate);
+            if (Directory.Exists(folder) && Matches(folder, bundle)) return candidate;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Instala el mod en tu carpeta de Penumbra con los archivos ya descargados. Nunca pisa un mod tuyo:
+    /// si ya hay una carpeta con ese nombre y es distinta, usa "nombre (from partner)", "(from partner 2)"...
+    /// Devuelve el nombre de la carpeta y si la creó (solo esas se pueden borrar después).
+    /// </summary>
+    public (string Directory, bool Created) Install(string modRoot, ModBundle bundle)
+    {
+        foreach (var candidate in Candidates(bundle.Directory))
+        {
+            var folder = ModFolder(modRoot, candidate);
+            if (Directory.Exists(folder))
+            {
+                if (Matches(folder, bundle)) return (candidate, false);
+                continue;
+            }
+            var temp = folder + ".part";
+            if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
+            foreach (var (relative, file) in bundle.Files)
+            {
+                var target = Path.GetFullPath(Path.Combine(temp, relative));
+                if (!target.StartsWith(Path.TrimEndingDirectorySeparator(temp) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("A file of that mod points outside its folder.");
+                if (PathOf(file.Hash) is not { } source) throw new FileNotFoundException("A file of that mod is missing.");
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(source, target, overwrite: true);
+            }
+            // Se arma aparte y se mueve al final: Penumbra nunca ve un mod a medias.
+            Directory.Move(temp, folder);
+            return (candidate, true);
+        }
+        throw new IOException("There are too many copies of that mod already.");
+    }
+
+    private static IEnumerable<string> Candidates(string directory)
+    {
+        yield return directory;
+        yield return $"{directory} (from partner)";
+        for (var i = 2; i <= 20; i++) yield return $"{directory} (from partner {i})";
+    }
+
+    private static string ModFolder(string modRoot, string directory)
+    {
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(modRoot)) + Path.DirectorySeparatorChar;
+        var folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(root, directory)));
+        if (!folder.StartsWith(root, StringComparison.OrdinalIgnoreCase) || folder.Length < root.Length)
+            throw new InvalidDataException("That mod folder is outside Penumbra's folder.");
+        return folder;
+    }
+
+    /// <summary>¿La carpeta tiene todos los archivos del mod con el mismo contenido?</summary>
+    private bool Matches(string folder, ModBundle bundle)
+    {
+        var found = new List<(string Hash, string Path)>();
+        foreach (var (relative, file) in bundle.Files)
+        {
+            var path = Path.Combine(folder, relative);
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length != file.Size || HashOf(info) != file.Hash) return false;
+            found.Add((file.Hash, path));
+        }
+        foreach (var (hash, path) in found) local[hash] = path;
+        return true;
+    }
+
+    /// <summary>
     /// Calcula el paquete de un mod tuyo (en un hilo aparte: leer y calcular hashes de archivos grandes tarda).
     /// Los archivos quedan registrados para poder mandarlos cuando la pareja los pida.
     /// </summary>

@@ -14,10 +14,10 @@ public sealed record DressOp(EquipSlot Slot, ulong ItemId, byte Dye1, byte Dye2,
 
 /// <summary>
 /// Prenda con un mod de Penumbra (o, con OptionsOnly, solo cambiar las opciones del mod).
-/// Con <paramref name="Pack"/>, el mod viene en archivos (no hace falta tenerlo instalado).
+/// Con <paramref name="Bundle"/>, el mod viene entero para instalarlo (la lista de sus archivos viaja aparte).
 /// </summary>
 public sealed record ModOp(EquipSlot Slot, string Directory, string Name, ulong ItemId, byte Dye1, byte Dye2,
-    IReadOnlyDictionary<string, IReadOnlyList<string>>? Options, bool OptionsOnly, ModPack? Pack = null) : PartnerOp;
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? Options, bool OptionsOnly, BundleRef? Bundle = null) : PartnerOp;
 
 public sealed record AdvancedDyesOp(IReadOnlyDictionary<MaterialRow, RowValues> Rows, bool Legacy) : PartnerOp;
 
@@ -68,7 +68,7 @@ public static class PartnerOpCodec
                 json["name"] = m.Name;
                 if (m.Options is not null)
                     json["options"] = new JObject(m.Options.Select(g => new JProperty(g.Key, new JArray(g.Value))));
-                if (m.Pack is not null) json["pack"] = m.Pack.ToJson();
+                if (m.Bundle is not null) json["bundle"] = m.Bundle.ToJson();
                 break;
             case AdvancedDyesOp a:
                 json["legacy"] = a.Legacy;
@@ -137,13 +137,9 @@ public static class PartnerOpCodec
         }
         else if (json["options"] is not null && json["options"]!.Type != JTokenType.Null) return null;
 
-        ModPack? pack = null;
-        if (json["pack"] is { Type: not JTokenType.Null } packJson)
-        {
-            pack = ModPack.FromJson(packJson);
-            if (pack is null || pack.Directory != dir) return null;
-        }
-        return new ModOp(i.Slot, dir, name, i.Item, i.Dye1, i.Dye2, options, optionsOnly, pack);
+        BundleRef? bundle = null;
+        if (json["bundle"] is { Type: not JTokenType.Null } bundleJson && (bundle = BundleRef.FromJson(bundleJson)) is null) return null;
+        return new ModOp(i.Slot, dir, name, i.Item, i.Dye1, i.Dye2, options, optionsOnly, bundle);
     }
 
     private static AdvancedDyesOp? DecodeDyes(JObject json)

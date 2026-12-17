@@ -16,4 +16,7 @@ public sealed class Configuration : IPluginConfiguration
 
     /// <summary>Qué le dejas cambiarte a tu pareja.</summary>
     public Permissions AllowPartner { get; set; } = Permissions.All;
+
+    /// <summary>Carpetas de mods que te mandó tu pareja y todavía no guardaste (se borran al salir).</summary>
+    public List<string> TemporaryMods { get; set; } = [];
 }

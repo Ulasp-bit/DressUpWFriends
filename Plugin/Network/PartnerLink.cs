@@ -23,7 +23,8 @@ public sealed record PartnerLook(string? Glamour, string? Body, IReadOnlyCollect
 ///
 /// Orden de las cosas:
 /// 1. Se emparejan con el código y el canal queda cifrado (<see cref="PartnerSession"/>).
-/// 2. Cada uno compara el código de verificación y pulsa "Codes match". Hasta entonces no se manda
+/// 2. Con el canal cifrado listo, cada lado se confirma solo (ya no se comparan códigos a mano: el
+///    código de unión es secreto entre los dos y el relay es nuestro). Hasta entonces no se manda
 ///    nada sobre ti (ni tu etiqueta de identidad, ni tu look) y no se aceptan órdenes.
 /// 3. Con los dos confirmados: cada uno manda su etiqueta (para que el otro lo encuentre cerca sin
 ///    saber su nombre), sus permisos y su look. Cada uno refleja al otro en su pantalla.
@@ -71,13 +72,18 @@ public sealed class PartnerLink : IDisposable
     private volatile bool fileArrived;
     private bool packsDirty;
     private DateTime nextFileRetry;
-    private readonly List<ModOp> waitingForFiles = [];                         // órdenes de tu pareja esperando archivos
-    private readonly List<(Task<ModPack> Pack, ModOp Op)> preparing = [];       // tus órdenes mientras se calculan los archivos
+    // Mandar un mod: la primera vez va entero (se instala en el Penumbra de tu pareja); después, solo la orden.
+    private readonly Dictionary<string, (Task<(ModBundle Bundle, BundleRef Ref)> Task, ModOp Op)> preparing = []; // carpeta → lista calculándose
+    private readonly HashSet<string> sentBundles = [];                          // mods que tu pareja ya recibió en esta sesión
+    // Recibir un mod: carpeta de tu pareja → lo que va llegando; y → cómo quedó instalado en tu Penumbra.
+    private readonly Dictionary<string, Incoming> incoming = [];
+    private readonly Dictionary<string, string> installedFromPartner = [];
+    private readonly TemporaryMods temporaryMods;
     private readonly Dictionary<string, Task<ModPack>> ownPacks = [];           // tus mods puestos, ya calculados
     private readonly Dictionary<string, (Guid Collection, string Signature)> mirroredPacks = [];
 
     public PartnerLink(Configuration config, Action saveConfig, GlamourerIpc glamourer, CustomizePlusIpc customizePlus,
-        Dresser dresser, PenumbraIpc penumbra, FileStore files, IPluginLog log, Func<NearbyPlayer?> localPlayer, Func<IEnumerable<NearbyPlayer>> nearbyPlayers,
+        Dresser dresser, PenumbraIpc penumbra, FileStore files, TemporaryMods temporaryMods, IPluginLog log, Func<NearbyPlayer?> localPlayer, Func<IEnumerable<NearbyPlayer>> nearbyPlayers,
         Func<string, PartnerSession>? newSession = null)
     {
         this.config = config;
@@ -87,6 +93,7 @@ public sealed class PartnerLink : IDisposable
         this.dresser = dresser;
         this.penumbra = penumbra;
         this.files = files;
+        this.temporaryMods = temporaryMods;
         this.log = log;
         this.localPlayer = localPlayer;
         this.nearbyPlayers = nearbyPlayers;
@@ -141,8 +148,8 @@ public sealed class PartnerLink : IDisposable
         });
     }
 
-    /// <summary>Confirmas que el código de verificación es el mismo que ve tu pareja.</summary>
-    public void Confirm()
+    /// <summary>Te anuncias a tu pareja (se llama solo en cuanto el canal cifrado está listo).</summary>
+    private void Confirm()
     {
         if (State != SessionState.Connected || Confirmed || localPlayer() is not { } me) return;
         if (session!.IdentityTag(me.Name, me.WorldId) is not { } tag) return;
@@ -175,8 +182,9 @@ public sealed class PartnerLink : IDisposable
     }
 
     /// <summary>
-    /// Manda un mod tuyo a la pareja: primero se calculan (en otro hilo) los archivos que usa con esas
-    /// opciones; la orden sale cuando están listos y la pareja pide los que no tenga.
+    /// Manda un mod tuyo a la pareja. La primera vez en la sesión va entero: se calcula (en otro hilo) la
+    /// lista de sus archivos, la orden sale con ella y tu pareja lo instala en su Penumbra. Después, como ya
+    /// lo tiene, solo viaja la orden (prenda y opciones).
     /// </summary>
     public ActionResult SendMod(ModOp op)
     {
@@ -193,8 +201,18 @@ public sealed class PartnerLink : IDisposable
         {
             return new ActionResult("Penumbra isn't available.", true);
         }
-        preparing.RemoveAll(p => p.Op.Directory == op.Directory);
-        preparing.Add((Task.Run(() => files.BuildPack(root, op.Directory, op.Name, options)), op with { Options = options }));
+        op = op with { Options = options };
+
+        if (sentBundles.Contains(op.Directory))
+        {
+            Send("op", PartnerOpCodec.Encode(op));
+            return new ActionResult($"Sent \"{op.Name}\" to your partner.", false);
+        }
+        // Si ya se está calculando, solo cambia qué se pide (lo último que elegiste).
+        var task = preparing.TryGetValue(op.Directory, out var running)
+            ? running.Task
+            : Task.Run(() => files.BuildBundle(root, op.Directory, op.Name));
+        preparing[op.Directory] = (task, op);
         return new ActionResult($"Preparing \"{op.Name}\" for your partner...", false);
     }
 
@@ -227,6 +245,7 @@ public sealed class PartnerLink : IDisposable
         wasConnected = true;
 
         while (session.TryReceive(out var message)) Handle(message);
+        if (State == SessionState.Connected && !Confirmed) Confirm();
         if (!Ready) return;
 
         if (transfers is null && session.Transport is IBlobTransport blobs)
@@ -330,21 +349,24 @@ public sealed class PartnerLink : IDisposable
         }
 
         var index = me.Index;
-        if (op is ModOp { Pack: { } pack } withFiles)
+        if (op is ModOp mod)
         {
-            var missing = files.Missing(pack);
-            if (missing.Count == 0)
+            // Mientras llega ese mod, cada orden nueva solo cambia qué ponerse cuando termine.
+            if (incoming.TryGetValue(mod.Directory, out var pending))
             {
-                WearFromPartner(withFiles, index);
+                pending.Op = mod with { Bundle = pending.Ref };
                 return;
             }
-            waitingForFiles.RemoveAll(w => w.Directory == withFiles.Directory);
-            waitingForFiles.Add(withFiles);
-            transfers?.Request(missing);
-            var size = Megabytes(missing.Sum(m => m.Size));
-            Tell($"Receiving \"{withFiles.Name}\" from your partner ({size})...", false);
-            Reply($"Sending \"{withFiles.Name}\" to your partner ({size})...", false);
-            return;
+            if (mod.Bundle is { } bundleRef && !installedFromPartner.ContainsKey(mod.Directory))
+            {
+                incoming[mod.Directory] = new Incoming(mod, bundleRef);
+                transfers?.Request([(bundleRef.Hash, bundleRef.Size, ".json")]);
+                Tell($"Receiving \"{mod.Name}\" from your partner...", false);
+                Reply($"Sending \"{mod.Name}\" to your partner...", false);
+                return;
+            }
+            // Ya instalado: se usa tu copia (puede tener otro nombre de carpeta, p. ej. "(from partner)").
+            if (installedFromPartner.TryGetValue(mod.Directory, out var mine)) op = mod with { Directory = mine };
         }
 
         var result = op switch
@@ -529,76 +551,169 @@ public sealed class PartnerLink : IDisposable
         transfers?.Dispose();
         transfers = null;
         fileArrived = false;
-        waitingForFiles.Clear();
         preparing.Clear();
+        sentBundles.Clear();
+        incoming.Clear();
+        installedFromPartner.Clear();
     }
 
     // ---------------------------------------------------------------- Archivos de mods
 
     private void TickFiles()
     {
-        // Tus órdenes de mods: cuando los archivos están calculados, sale la orden.
-        for (var i = preparing.Count - 1; i >= 0; i--)
+        // Tus mods: cuando la lista está calculada, sale la orden con ella.
+        foreach (var (directory, (task, op)) in preparing.ToList())
         {
-            var (task, op) = preparing[i];
             if (!task.IsCompleted) continue;
-            preparing.RemoveAt(i);
-            if (task.IsCompletedSuccessfully && !task.Result.IsEmpty)
+            preparing.Remove(directory);
+            if (task.IsCompletedSuccessfully)
             {
-                Send("op", PartnerOpCodec.Encode(op with { Pack = task.Result }));
-                results.Enqueue(($"Sent \"{op.Name}\" to your partner ({Megabytes(task.Result.TotalBytes)}).", false));
+                Send("op", PartnerOpCodec.Encode(op with { Bundle = task.Result.Ref }));
+                sentBundles.Add(directory);
+                Tell($"Sending \"{op.Name}\" to your partner ({Megabytes(task.Result.Bundle.TotalBytes)} if they don't have it).", false);
             }
             else
             {
-                if (task.Exception is { } e)
-                {
-                    log.Warning(e, "Could not prepare a mod for your partner.");
-                    results.Enqueue(($"Couldn't read the files of \"{op.Name}\".", true));
-                }
-                else results.Enqueue(($"\"{op.Name}\" has no gear files to send with those options.", true));
+                var reason = task.Exception?.InnerException;
+                if (reason is not InvalidDataException) log.Warning(reason ?? task.Exception!, "Could not prepare a mod for your partner.");
+                Tell(reason is InvalidDataException ? reason.Message : $"Couldn't read the files of \"{op.Name}\".", true);
             }
         }
 
         var retry = DateTime.UtcNow >= nextFileRetry;
         if (retry) nextFileRetry = DateTime.UtcNow + RetryFilesInterval;
-        if (!fileArrived && !retry) return;
+        var arrived = fileArrived;
         fileArrived = false;
-
-        // Órdenes de tu pareja que esperaban archivos.
-        for (var i = waitingForFiles.Count - 1; i >= 0; i--)
-        {
-            var op = waitingForFiles[i];
-            var missing = files.Missing(op.Pack!);
-            if (missing.Count > 0)
-            {
-                if (retry) transfers?.Request(missing); // por si algo falló, se vuelve a pedir
-                continue;
-            }
-            waitingForFiles.RemoveAt(i);
-            if (localPlayer() is { } me) WearFromPartner(op, me.Index);
-        }
-        packsDirty = true;
+        foreach (var (directory, mod) in incoming.ToList()) TickIncoming(directory, mod, arrived, retry);
+        if (arrived) packsDirty = true;
     }
 
-    private void WearFromPartner(ModOp op, int index)
+    /// <summary>Un mod que te está mandando tu pareja, por pasos: lista → ¿ya lo tienes? → descargar → instalar.</summary>
+    private sealed class Incoming(ModOp op, BundleRef reference)
     {
-        if (files.Redirections(op.Pack!) is not { } redirections)
+        public ModOp Op = op;                 // lo último que pidió tu pareja con ese mod
+        public readonly BundleRef Ref = reference;
+        public ModBundle? Bundle;
+        public Task<string?>? Check;          // ¿ya está instalado? (calcular hashes tarda)
+        public bool Downloading;
+        public Task<(string Directory, bool Created)>? Install;
+    }
+
+    private void TickIncoming(string directory, Incoming mod, bool arrived, bool retry)
+    {
+        try
         {
-            Tell($"Some files of \"{op.Name}\" didn't arrive.", true);
-            Reply($"Some files of \"{op.Name}\" didn't reach your partner. Try again.", true);
+            if (mod.Bundle is null)
+            {
+                if (!files.Has(mod.Ref.Hash))
+                {
+                    if (retry) transfers?.Request([(mod.Ref.Hash, mod.Ref.Size, ".json")]);
+                    return;
+                }
+                if (files.ReadBundle(mod.Ref) is not { } bundle || bundle.Directory != directory)
+                {
+                    FailIncoming(directory, mod, "The list of files of that mod couldn't be read.");
+                    return;
+                }
+                mod.Bundle = bundle;
+                var root = penumbra.ModRoot();
+                mod.Check = Task.Run(() => files.FindInstalled(root, bundle));
+                return;
+            }
+            if (mod.Check is { } check)
+            {
+                if (!check.IsCompleted) return;
+                mod.Check = null;
+                if (check.Result is { } already)
+                {
+                    FinishIncoming(directory, mod, already, isNew: false);
+                    return;
+                }
+                var missing = files.Missing(mod.Bundle);
+                mod.Downloading = true;
+                if (missing.Count == 0) arrived = true; // ya estaba todo en la caché: a instalar
+                else
+                {
+                    transfers?.Request(missing);
+                    Tell($"Downloading \"{mod.Bundle.Name}\" ({Megabytes(missing.Sum(m => m.Size))})...", false);
+                    return;
+                }
+            }
+            if (mod.Downloading)
+            {
+                if (!arrived && !retry) return;
+                var missing = files.Missing(mod.Bundle);
+                if (missing.Count > 0)
+                {
+                    if (retry) transfers?.Request(missing); // por si algo falló, se vuelve a pedir
+                    return;
+                }
+                mod.Downloading = false;
+                var root = penumbra.ModRoot();
+                var bundle = mod.Bundle;
+                mod.Install = Task.Run(() => files.Install(root, bundle));
+                return;
+            }
+            if (mod.Install is { IsCompleted: true } install)
+            {
+                if (install.IsCompletedSuccessfully) FinishIncoming(directory, mod, install.Result.Directory, isNew: install.Result.Created);
+                else
+                {
+                    log.Warning(install.Exception!, "Could not install a mod from your partner.");
+                    FailIncoming(directory, mod, $"\"{mod.Bundle.Name}\" couldn't be saved in your Penumbra folder.");
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            log.Warning(e, "Could not receive a mod from your partner.");
+            FailIncoming(directory, mod, "Penumbra isn't available.");
+        }
+    }
+
+    private void FailIncoming(string directory, Incoming mod, string message)
+    {
+        incoming.Remove(directory);
+        Tell(message, true);
+        Reply($"On your partner's side: {message}", true);
+    }
+
+    /// <summary>El mod ya está en tu carpeta de Penumbra: se registra (en la carpeta DressUpWFriends) y te lo pones.</summary>
+    private void FinishIncoming(string directory, Incoming mod, string installedAs, bool isNew)
+    {
+        incoming.Remove(directory);
+        // Aunque la carpeta ya estuviera, puede que Penumbra no la tenga cargada; agregarla de nuevo no hace daño.
+        var ec = penumbra.AddInstalledMod(installedAs);
+        if (ec is not (PenumbraApiEc.Success or PenumbraApiEc.NothingChanged))
+        {
+            log.Warning($"Penumbra didn't add the mod from your partner: {ec}.");
+            FailIncoming(directory, mod, PenumbraIpc.Describe(ec));
             return;
         }
-        var result = dresser.WearPack(index, op.Pack!, redirections,
-            op.OptionsOnly ? null : (op.Slot, op.ItemId, op.Dye1, op.Dye2));
-        if (!result.IsError) mountChecks.Add((DateTime.UtcNow.AddSeconds(2), "you", index, op.Pack!, redirections));
+        if (isNew)
+        {
+            temporaryMods.Add(installedAs);
+            penumbra.SortInto(installedAs, $"{SortFolder}/{mod.Bundle!.Name}");
+            Tell($"Added \"{mod.Bundle.Name}\" to your Penumbra for now (folder {SortFolder}). It's removed when you log out, unless you save the look.", false);
+        }
+        installedFromPartner[directory] = installedAs;
+
+        if (localPlayer() is not { } me) return;
+        var op = mod.Op with { Directory = installedAs, Bundle = null };
+        var result = op.OptionsOnly
+            ? dresser.ChangeModOptions(me.Index, new ModRef(op.Directory, op.Name), op.Options ?? new Dictionary<string, IReadOnlyList<string>>())
+            : dresser.DressWithMod(me.Index, op.Slot, new ModRef(op.Directory, op.Name), op.ItemId, op.Dye1, op.Dye2, op.Options);
         Done(result, $"Your partner is wearing \"{op.Name}\" now.");
         nextLook = DateTime.MinValue;
     }
 
+    /// <summary>La carpeta de la lista de Penumbra donde quedan los mods que te mandan.</summary>
+    private const string SortFolder = "DressUpWFriends";
+
     /// <summary>Los mods que llevas puestos con nuestro plugin, como paquetes (para que tu pareja los vea).</summary>
     private IEnumerable<ModPack> MyPacks()
     {
-        var packs = dresser.WornPacks.ToDictionary(p => p.Directory);
+        var packs = new Dictionary<string, ModPack>();
         string? root = null;
         foreach (var (mod, options) in dresser.OwnMods)
         {
@@ -629,7 +744,7 @@ public sealed class PartnerLink : IDisposable
     private void MirrorPacks(NearbyPlayer p)
     {
         Guid? collection;
-        try { collection = penumbra.CollectionOf(p.Index); }
+        try { collection = penumbra.OwnCollectionOf(p.Index); }
         catch (Exception) { return; }
         if (collection is not { } target) return;
 

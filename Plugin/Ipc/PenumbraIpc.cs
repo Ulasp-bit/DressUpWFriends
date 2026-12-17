@@ -38,13 +38,36 @@ public sealed class PenumbraIpc(IDalamudPluginInterface pi)
     private readonly RedrawObject redrawObject = new(pi);
     private readonly GetModDirectory getModDirectory = new(pi);
     private readonly AddTemporaryMod addTemporaryMod = new(pi);
+    private readonly AddMod addMod = new(pi);
+    private readonly SetModPath setModPath = new(pi);
+    private readonly DeleteMod deleteMod = new(pi);
     private readonly RemoveTemporaryMod removeTemporaryMod = new(pi);
 
     /// <summary>Carpeta donde Penumbra guarda los mods.</summary>
     public string ModRoot() => getModDirectory.Invoke();
 
+    /// <summary>Le dice a Penumbra que hay un mod nuevo en esa carpeta (dentro de su carpeta de mods).</summary>
+    public PenumbraApiEc AddInstalledMod(string modDirectory) => addMod.Invoke(modDirectory);
+
+    /// <summary>Borra un mod de Penumbra (su carpeta incluida). Solo para los que instaló el plugin.</summary>
+    public PenumbraApiEc DeleteInstalledMod(string modDirectory) => deleteMod.Invoke(modDirectory, string.Empty);
+
+    /// <summary>Lo pone en una carpeta de la lista de mods de Penumbra (solo para ordenar).</summary>
+    public PenumbraApiEc SortInto(string modDirectory, string sortPath) => setModPath.Invoke(modDirectory, string.Empty, sortPath);
+
     /// <summary>Qué archivo carga de verdad ese personaje para esa ruta del juego (para diagnosticar).</summary>
     public string ResolveFor(string gamePath, int objectIndex) => resolveGameObjectPath.Invoke(gamePath, objectIndex);
+
+    /// <summary>
+    /// La colección asignada solo a ese personaje, o null. La compartida (Default, etc.) no sirve para
+    /// montarle algo a otro jugador: lo verían todos los que la usan. Y si otro plugin (Mare) le puso una
+    /// colección temporal, Penumbra no la devuelve aquí: ahí el que lo muestra es ese plugin.
+    /// </summary>
+    public Guid? OwnCollectionOf(int objectIndex)
+    {
+        var (valid, individual, collection) = getCollectionForObject.Invoke(objectIndex);
+        return valid && individual ? collection.Id : null;
+    }
 
     /// <summary>La colección que usa el personaje (en tu pantalla), o null.</summary>
     public Guid? CollectionOf(int objectIndex)
