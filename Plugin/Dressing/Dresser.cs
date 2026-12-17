@@ -11,7 +11,7 @@ public readonly record struct ActionResult(string Message, bool IsError);
 /// Viste a un personaje con Glamourer (y mods de Penumbra activados temporalmente), recordando cómo
 /// estaba antes del primer cambio para poder volver exactamente a ese estado.
 /// </summary>
-public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra)
+public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, CustomizePlusIpc customizePlus)
 {
     private readonly OutfitSnapshot snapshot = new();
 
@@ -26,7 +26,21 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra)
     /// <summary>Filas de tinte avanzado que cambiamos (al revertir, se devuelven al valor del juego).</summary>
     private readonly HashSet<MaterialRow> touchedRows = [];
 
-    public bool HasChanges => snapshot.HasChanges || modCollections.Count > 0 || touchedRows.Count > 0;
+    /// <summary>Perfil temporal de Customize+ que pusimos (en qué personaje), o null si no hay.</summary>
+    private int? bodyIndex;
+
+    /// <summary>El perfil que tenía el personaje antes del primer cambio de cuerpo (null = ninguno).</summary>
+    private string? bodyOriginal;
+
+    /// <summary>El cuerpo que se está editando (perfil elegido + huesos cambiados), o null si no hay.</summary>
+    private BodyEdit? body;
+
+    /// <summary>Perfil de C+ elegido (null = tu propio look) y tamaño general, para mostrarlos en la UI.</summary>
+    public Guid? BodyProfileId { get; private set; }
+    public float BodyScale { get; private set; } = 1f;
+    public bool HasBodyChanges => bodyIndex is not null;
+
+    public bool HasChanges => snapshot.HasChanges || modCollections.Count > 0 || touchedRows.Count > 0 || bodyIndex is not null;
 
     public ActionResult Dress(int objectIndex, EquipSlot slot, ulong itemId, byte dye1, byte dye2)
     {
@@ -54,6 +68,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra)
 
     public ActionResult RevertAll(int objectIndex)
     {
+        var hadBody = ResetBodyProfile();
         var hadMods = RemoveTemporaryMods();
         // Primero quitamos nuestros tintes avanzados; luego la foto vuelve a poner los que ya tenías.
         var hadDyes = RevertTouchedRows(objectIndex);
@@ -63,7 +78,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra)
         return restored switch
         {
             RestoreResult.Failed => new ActionResult("Could not revert your outfit. Try again.", true),
-            RestoreResult.NothingToRestore when !hadMods && !hadDyes => new ActionResult("Nothing to revert.", false),
+            RestoreResult.NothingToRestore when !hadMods && !hadDyes && !hadBody => new ActionResult("Nothing to revert.", false),
             _ => new ActionResult("Back to how you were.", false),
         };
     }
@@ -74,6 +89,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra)
     /// </summary>
     public void Cleanup()
     {
+        ResetBodyProfile();
         RemoveTemporaryMods();
         touchedRows.Clear();
         snapshot.Forget();
@@ -116,6 +132,113 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra)
         touchedRows.ExceptWith(rows);
         var ok = ec is GlamourerApiEc.Success or GlamourerApiEc.NothingDone;
         return new ActionResult(ok ? (rows.Count == 1 ? "Row reset." : "Rows reset.") : GlamourerIpc.Describe(ec), !ok);
+    }
+
+    /// <summary>
+    /// Elige el perfil de C+ base (null = el que ya tenías) y el tamaño general. Cambiar de perfil
+    /// descarta los huesos editados a mano (empiezan desde el perfil nuevo).
+    /// </summary>
+    public ActionResult SetBody(int objectIndex, Guid? profileId, float scale)
+    {
+        try
+        {
+            CaptureOriginalBody(objectIndex);
+            if (body is null || profileId != BodyProfileId)
+            {
+                string? baseProfile = bodyOriginal;
+                if (profileId is { } id)
+                {
+                    baseProfile = customizePlus.GetProfileJson(id);
+                    if (baseProfile is null) return new ActionResult(CustomizePlusIpc.Describe(CustomizePlusIpc.ProfileNotFound), true);
+                }
+                body = BodyEdit.FromProfile(baseProfile);
+                BodyProfileId = profileId;
+            }
+            BodyScale = BodyProfile.ClampScale(scale);
+            return ApplyBody(objectIndex, "Body updated.");
+        }
+        catch (Exception)
+        {
+            return new ActionResult("Customize+ isn't available.", true);
+        }
+    }
+
+    /// <summary>Cambia un hueso (y su pareja del otro lado si <paramref name="mirror"/>), en vivo.</summary>
+    public ActionResult SetBone(int objectIndex, string bone, BoneTransform value, bool mirror)
+    {
+        try
+        {
+            CaptureOriginalBody(objectIndex);
+            body ??= BodyEdit.FromProfile(bodyOriginal);
+            body.Set(bone, value, mirror);
+            return ApplyBody(objectIndex, $"{BoneCatalog.Get(bone).DisplayName} updated.");
+        }
+        catch (Exception)
+        {
+            return new ActionResult("Customize+ isn't available.", true);
+        }
+    }
+
+    /// <summary>Devuelve un hueso al valor del perfil elegido.</summary>
+    public ActionResult ResetBone(int objectIndex, string bone, bool mirror)
+    {
+        if (body is null) return new ActionResult("Nothing to reset.", false);
+        try
+        {
+            body.Reset(bone, mirror);
+            return ApplyBody(objectIndex, $"{BoneCatalog.Get(bone).DisplayName} reset.");
+        }
+        catch (Exception)
+        {
+            return new ActionResult("Customize+ isn't available.", true);
+        }
+    }
+
+    /// <summary>El hueso tal como se está mostrando ahora (perfil elegido + cambios).</summary>
+    public BoneTransform GetBone(string bone) => body?.Get(bone) ?? BoneTransform.Identity;
+
+    public bool IsBoneChanged(string bone) => body?.IsChanged(bone) ?? false;
+
+    /// <summary>Quita nuestro perfil temporal de C+: vuelve tu perfil normal.</summary>
+    public ActionResult ResetBody() =>
+        ResetBodyProfile() ? new ActionResult("Back to your own body.", false) : new ActionResult("Nothing to reset.", false);
+
+    /// <summary>Guarda el perfil que tenía el personaje antes de nuestro primer cambio de cuerpo.</summary>
+    private void CaptureOriginalBody(int objectIndex)
+    {
+        if (body is null && bodyIndex is null) bodyOriginal = customizePlus.GetActiveProfileJson(objectIndex);
+    }
+
+    private ActionResult ApplyBody(int objectIndex, string message)
+    {
+        // Sin perfil elegido, tamaño normal y sin huesos cambiados: es tu cuerpo de siempre.
+        if (BodyProfileId is null && Math.Abs(BodyScale - 1f) < 0.001f && body is { HasChanges: false })
+        {
+            if (bodyIndex is { } index)
+            {
+                bodyIndex = null;
+                customizePlus.DeleteTemporaryProfile(index);
+            }
+            return new ActionResult("Back to your own body.", false);
+        }
+
+        var ec = customizePlus.SetTemporaryProfile(objectIndex, BodyProfile.WithOverallScale(body!.ToJson(), BodyScale));
+        if (ec != CustomizePlusIpc.Success) return new ActionResult(CustomizePlusIpc.Describe(ec), true);
+        bodyIndex = objectIndex;
+        return new ActionResult(message, false);
+    }
+
+    private bool ResetBodyProfile()
+    {
+        BodyProfileId = null;
+        BodyScale = 1f;
+        body = null;
+        bodyOriginal = null;
+        if (bodyIndex is not { } index) return false;
+        bodyIndex = null;
+        try { customizePlus.DeleteTemporaryProfile(index); }
+        catch (Exception) { /* C+ descargado: su perfil temporal ya no existe. */ }
+        return true;
     }
 
     private ActionResult? EnableMod(int objectIndex, ModRef mod, ModOptionSelection? options)

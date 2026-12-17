@@ -42,7 +42,7 @@ public sealed class Plugin : IDalamudPlugin
         penumbra = new PenumbraIpc(PluginInterface);
         glamourer = new GlamourerIpc(PluginInterface);
         customizePlus = new CustomizePlusIpc(PluginInterface);
-        dresser = new Dresser(glamourer, penumbra);
+        dresser = new Dresser(glamourer, penumbra, customizePlus);
         ClientState.Logout += OnLogout;
 
         // La hoja de objetos del juego es grande: cargarla sin congelar el juego.
@@ -61,7 +61,7 @@ public sealed class Plugin : IDalamudPlugin
             }
         });
 
-        mainWindow = new MainWindow(CheckDependencies, glamourer, penumbra, dresser, () => catalogs, () => modCatalog, ReloadMods, LocalPlayerIndex,
+        mainWindow = new MainWindow(CheckDependencies, glamourer, penumbra, customizePlus, dresser, () => catalogs, () => modCatalog, ReloadMods, LocalPlayerIndex,
             idx => Objects[idx]?.Address ?? 0);
         windows.AddWindow(mainWindow);
 

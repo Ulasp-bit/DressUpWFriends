@@ -19,6 +19,62 @@ public sealed class CustomizePlusIpc(IDalamudPluginInterface pi)
     private readonly ICallGateSubscriber<bool> isValid =
         pi.GetIpcSubscriber<bool>("CustomizePlus.General.IsValid");
 
+    // Perfiles. La lista trae también a qué personajes está asignado cada perfil (nombre y mundo):
+    // eso lo ignoramos, solo usamos id y nombre del perfil, y nada de esto sale de tu PC.
+    private readonly ICallGateSubscriber<IList<(Guid, string, string, List<(string, ushort, byte, ushort)>, int, bool)>> getProfileList =
+        pi.GetIpcSubscriber<IList<(Guid, string, string, List<(string, ushort, byte, ushort)>, int, bool)>>("CustomizePlus.Profile.GetList");
+    private readonly ICallGateSubscriber<Guid, (int, string?)> getProfileByUniqueId =
+        pi.GetIpcSubscriber<Guid, (int, string?)>("CustomizePlus.Profile.GetByUniqueId");
+    private readonly ICallGateSubscriber<ushort, (int, Guid?)> getActiveProfileId =
+        pi.GetIpcSubscriber<ushort, (int, Guid?)>("CustomizePlus.Profile.GetActiveProfileIdOnCharacter");
+    private readonly ICallGateSubscriber<ushort, string, (int, Guid?)> setTemporaryProfile =
+        pi.GetIpcSubscriber<ushort, string, (int, Guid?)>("CustomizePlus.Profile.SetTemporaryProfileOnCharacter");
+    private readonly ICallGateSubscriber<ushort, int> deleteTemporaryProfile =
+        pi.GetIpcSubscriber<ushort, int>("CustomizePlus.Profile.DeleteTemporaryProfileOnCharacter");
+
+    /// <summary>Códigos de error de C+ (CustomizePlus.Api.Enums.ErrorCode).</summary>
+    public const int Success = 0;
+    public const int InvalidCharacter = 1;
+    public const int CorruptedProfile = 2;
+    public const int ProfileNotFound = 3;
+
+    /// <summary>Tus perfiles de C+ (solo id y nombre), ordenados por nombre.</summary>
+    public IReadOnlyList<(Guid Id, string Name)> GetProfiles() =>
+        getProfileList.InvokeFunc()
+            .Select(p => (p.Item1, p.Item2))
+            .OrderBy(p => p.Item2, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    /// <summary>El perfil en JSON (formato de la API), o null si no existe.</summary>
+    public string? GetProfileJson(Guid id)
+    {
+        var (ec, json) = getProfileByUniqueId.InvokeFunc(id);
+        return ec == Success ? json : null;
+    }
+
+    /// <summary>El JSON del perfil que el personaje tiene puesto ahora, o null si no tiene ninguno.</summary>
+    public string? GetActiveProfileJson(int objectIndex)
+    {
+        var (ec, id) = getActiveProfileId.InvokeFunc((ushort)objectIndex);
+        return ec == Success && id is { } profile && profile != Guid.Empty ? GetProfileJson(profile) : null;
+    }
+
+    /// <summary>Pone un perfil temporal en el personaje (reemplaza el temporal anterior). Devuelve el código.</summary>
+    public int SetTemporaryProfile(int objectIndex, string profileJson) =>
+        setTemporaryProfile.InvokeFunc((ushort)objectIndex, profileJson).Item1;
+
+    /// <summary>Quita el perfil temporal del personaje; vuelve a verse con su perfil normal.</summary>
+    public int DeleteTemporaryProfile(int objectIndex) => deleteTemporaryProfile.InvokeFunc((ushort)objectIndex);
+
+    public static string Describe(int ec) => ec switch
+    {
+        Success => "Done.",
+        InvalidCharacter => "Customize+ can't find that character.",
+        CorruptedProfile => "Customize+ couldn't read that profile.",
+        ProfileNotFound => "That Customize+ profile doesn't exist anymore.",
+        _ => "Customize+ couldn't do that.",
+    };
+
     public IpcStatus Check()
     {
         try
