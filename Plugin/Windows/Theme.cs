@@ -26,10 +26,10 @@ public static class Theme
     public static Vector4 Text => Current.Text;
     public static Vector4 TextSoft => Current.TextSoft;
     public static Vector4 OnAccent => Current.OnAccent;
-    // Colores de estado: iguales en todos los temas, para que siempre signifiquen lo mismo.
-    public static readonly Vector4 Good = Hex(0x63C599);
-    public static readonly Vector4 Warn = Hex(0xE0AF68);
-    public static readonly Vector4 Bad = Hex(0xF7768E);
+    // Colores de estado: los mismos en todos los temas oscuros; los claros usan versiones más oscuras.
+    public static Vector4 Good => Current.Good;
+    public static Vector4 Warn => Current.Warn;
+    public static Vector4 Bad => Current.Bad;
 
     public static Vector4 Hex(uint rgb, float alpha = 1f) =>
         new(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, alpha);

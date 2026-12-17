@@ -21,6 +21,17 @@ public class ThemePresetsTests
         Assert.True(names.Count >= 6);
     }
 
+    private static float Light(System.Numerics.Vector4 c) => 0.2126f * c.X + 0.7152f * c.Y + 0.0722f * c.Z;
+
+    [Fact]
+    public void Pastel_pink_is_a_light_theme()
+    {
+        var pink = ThemePresets.Get("Pastel Pink");
+        Assert.True(Light(pink.Background) > 0.85f, "white-ish background");
+        Assert.True(Light(pink.Text) < 0.3f, "dark text on it");
+        Assert.True(Light(pink.Warn) < 0.6f, "warnings stay readable on white");
+    }
+
     [Fact]
     public void Names_are_unique() =>
         Assert.Equal(ThemePresets.All.Count, ThemePresets.All.Select(p => p.Name).Distinct().Count());

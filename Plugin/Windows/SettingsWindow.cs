@@ -27,17 +27,22 @@ public sealed class SettingsWindow : Window
         this.config = config;
         this.save = save;
         SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(520, 420), MaximumSize = new Vector2(1100, 1200) };
-        Size = new Vector2(600, 640);
-        SizeCondition = ImGuiCond.FirstUseEver;
+        // Cada vez que se abre, con el tamaño justo para que se vea todo (luego se puede cambiar).
+        Size = new Vector2(OpenWidth, 720);
+        SizeCondition = ImGuiCond.Appearing;
     }
 
     public override void PreDraw() => themePushed = Theme.Push();
     public override void PostDraw() => Theme.Pop(themePushed);
 
+    private const float OpenWidth = 610;
+    private float? contentHeight;   // alto que ocupó todo el contenido la última vez (sin escalar)
+
     public override void OnOpen()
     {
         folderEdit = null;
         relayEdit = null;
+        if (contentHeight is { } h) Size = new Vector2(OpenWidth, h);
     }
 
     public override void Draw()
@@ -53,6 +58,10 @@ public sealed class SettingsWindow : Window
             DrawFolder();
             ImGui.Spacing();
             DrawRelay();
+            // Lo que ocupó todo, más la barra de título y el margen: así se abre la próxima vez.
+            var style = ImGui.GetStyle();
+            var total = ImGui.GetCursorPosY() + style.WindowPadding.Y + ImGui.GetFrameHeight();
+            contentHeight = total / ImGuiHelpers.GlobalScale;
         }
         finally
         {

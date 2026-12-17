@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace DressUpWFriends.Plugin.Windows;
 
-/// <summary>Los colores de un tema. Verde/amarillo/rojo de estado no cambian entre temas.</summary>
+/// <summary>Los colores de un tema. Verde/amarillo/rojo de estado son los mismos salvo en temas claros (más oscuros para leerse).</summary>
 public sealed record ThemePalette(
     string Name,
     Vector4 Background,
@@ -19,10 +19,15 @@ public sealed record ThemePalette(
     Vector4 AccentLight,
     Vector4 Text,
     Vector4 TextSoft,
-    Vector4 OnAccent);
+    Vector4 OnAccent)
+{
+    public Vector4 Good { get; init; } = new(0x63 / 255f, 0xC5 / 255f, 0x99 / 255f, 1f);
+    public Vector4 Warn { get; init; } = new(0xE0 / 255f, 0xAF / 255f, 0x68 / 255f, 1f);
+    public Vector4 Bad { get; init; } = new(0xF7 / 255f, 0x76 / 255f, 0x8E / 255f, 1f);
+}
 
 /// <summary>
-/// Temas para elegir en los ajustes. Todos oscuros (la ventana va encima del juego) y con un color de acento.
+/// Temas para elegir en los ajustes: casi todos oscuros, y Pastel Pink claro (fondo blanco). Cada uno con su acento.
 /// Sin nada de ImGui aquí, para poder probarlos.
 /// </summary>
 public static class ThemePresets
@@ -43,9 +48,13 @@ public static class ThemePresets
     public static readonly IReadOnlyList<ThemePalette> All =
     [
         Default,
+        // Claro: fondo blanco rosado, texto oscuro; los títulos ("acento claro") van en rosa fuerte para leerse.
         P("Pastel Pink",
-            0x1A1216, 0x150E12, 0x281C23, 0x3A2832, 0x7A4563, 0x4C3442, 0x3D2433, 0x4E2E42,
-            0xF4A6C8, 0xF8BED6, 0xE58BB3, 0xFFC9E0, 0xFBE4EE, 0xB89AA8, 0x2A1420),
+            0xFFF6F9, 0xFFFFFF, 0xFBE4ED, 0xF7D3E1, 0xF2B8CE, 0xECC5D5, 0xFADDE8, 0xF5CCDC,
+            0xEC77A8, 0xF190B9, 0xD95C92, 0xC4467B, 0x4A2A38, 0x977283, 0xFFFFFF) with
+        {
+            Good = C(0x2E9466), Warn = C(0xA86A12), Bad = C(0xD13B57),
+        },
         P("Lavender Dream",
             0x15131D, 0x110F18, 0x221F2E, 0x302B42, 0x5B4B8A, 0x403957, 0x2F2847, 0x3B3259,
             0xB9A3FF, 0xCBB9FF, 0x9E85F0, 0xD9CCFF, 0xEDE8FF, 0xA49DBA, 0x1A1530),

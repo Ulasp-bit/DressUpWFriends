@@ -208,7 +208,7 @@ public sealed partial class MainWindow
         {
             var title = BoneCatalog.IsEquipment(group.Key) ? $"{group.Key} (gear)" : group.Key.ToString();
             if (boneSearch.Length > 0 || bonesOnlyChanged) ImGui.SetNextItemOpen(true, ImGuiCond.Always);
-            if (!ImGui.CollapsingHeader($"{title} ({group.Count()})###fam{group.Key}", ImGuiTreeNodeFlags.DefaultOpen)) continue;
+            if (!ImGui.CollapsingHeader($"{title} ({group.Count()})###fam{group.Key}")) continue;
             var columns = boneMode == BoneMode.Scale ? 6 : 5;
             if (!ImGui.BeginTable($"##boneTable{group.Key}", columns, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV))
                 continue;

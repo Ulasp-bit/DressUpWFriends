@@ -18,10 +18,10 @@ namespace DressUpWFriends.Plugin.Windows;
 /// </summary>
 public sealed partial class MainWindow : Window
 {
-    private static readonly Vector4 Green = Theme.Good;
-    private static readonly Vector4 Red = Theme.Bad;
+    private static Vector4 Green => Theme.Good;
+    private static Vector4 Red => Theme.Bad;
     private static Vector4 Grey => Theme.TextSoft;   // sigue al tema elegido
-    private static readonly Vector4 Yellow = Theme.Warn;
+    private static Vector4 Yellow => Theme.Warn;
 
     // La paleta violeta se pone antes de abrir la ventana (así también pinta la barra de título) y se quita al cerrarla.
     private (int Colors, int Vars) themePushed;
