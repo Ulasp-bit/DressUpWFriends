@@ -31,7 +31,8 @@ public sealed partial class MainWindow
         }
 
         var conflicts = Timed("conflicts", () => ModConflictsNow(index));
-        var footer = BarHeight + ImGui.GetStyle().ItemSpacing.Y + ConflictBoxSpace(conflicts.Count);
+        // Contenido más pegado a la barra de abajo: solo PageGap de separación.
+        var footer = BarHeight + PageGap + ConflictBoxSpace(conflicts.Count);
         if (page == Page.Glamour)
         {
             // Glamour: la lista de espacios con iconos a la izquierda y el editor del espacio a la derecha.
@@ -51,6 +52,7 @@ public sealed partial class MainWindow
             ImGui.EndChild();
         }
 
+        ImGui.SetCursorPosY(ImGui.GetCursorPosY() - ImGui.GetStyle().ItemSpacing.Y + PageGap);
         DrawConflicts(index, conflicts);
         DrawBottomBar(index);
     }
@@ -59,6 +61,8 @@ public sealed partial class MainWindow
     /// Barra de abajo: Revert y Refresh a la izquierda, el último mensaje (se desvanece) en medio
     /// y Save look, el único botón violeta, a la derecha.
     /// </summary>
+    private static float PageGap => 3 * Scale;
+
     private static float BarHeight => ImGui.GetFrameHeight() + 8 * Scale;
 
     /// <summary>

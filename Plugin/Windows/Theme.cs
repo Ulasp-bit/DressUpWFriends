@@ -60,7 +60,9 @@ public static class Theme
     {
         foreach (var (col, color) in Colors) ImGui.PushStyleColor(col, color);
         foreach (var (var, value) in Roundings) ImGui.PushStyleVar(var, value);
-        return (Colors.Length, Roundings.Length);
+        // Margen alrededor de la ventana (tiene que ponerse antes de abrirla para que cuente).
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(16, 14));
+        return (Colors.Length, Roundings.Length + 1);
     }
 
     public static void Pop((int Colors, int Vars) pushed)

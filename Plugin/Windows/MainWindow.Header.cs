@@ -72,7 +72,6 @@ public sealed partial class MainWindow
             DrawStatus();
             ImGui.EndPopup();
         }
-        ImGui.Spacing();
     }
 
     private static float NavHeight => 36 * Scale;
