@@ -144,6 +144,7 @@ public sealed partial class MainWindow : Window
     public override void OnOpen()
     {
         statuses = checkAll();
+        statusShownThisOpen = false;
         RefreshWorn();
     }
 
@@ -203,7 +204,7 @@ public sealed partial class MainWindow : Window
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(6, 6));
         try
         {
-            Timed("tabs", watch, DrawTabs);
+            Timed("pages", watch, DrawPages);
             Timed("side dyes", watch, DrawSideDyes);
             Timed("side body", watch, DrawSideBody);
             Timed("save", watch, DrawSaveLook);
@@ -216,25 +217,18 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void DrawTabs()
+    /// <summary>Cabecera arriba, barra lateral a la izquierda y la página elegida a la derecha.</summary>
+    private void DrawPages()
     {
-        if (!ImGui.BeginTabBar("##tabs")) return;
-        if (ImGui.BeginTabItem("Dress up"))
+        DrawHeader();
+        DrawSidebar();
+        ImGui.SameLine();
+        if (ImGui.BeginChild("##page", Vector2.Zero, false))
         {
-            DrawDressUp();
-            ImGui.EndTabItem();
+            if (page == Page.DressUp) DrawDressUp();
+            else DrawPartner();
         }
-        if (ImGui.BeginTabItem("Partner"))
-        {
-            DrawPartner();
-            ImGui.EndTabItem();
-        }
-        if (ImGui.BeginTabItem("Status"))
-        {
-            DrawStatus();
-            ImGui.EndTabItem();
-        }
-        ImGui.EndTabBar();
+        ImGui.EndChild();
     }
 
     // ---------------------------------------------------------------- Dress up

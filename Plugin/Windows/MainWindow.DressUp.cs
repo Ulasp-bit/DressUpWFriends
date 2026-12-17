@@ -22,7 +22,6 @@ public sealed partial class MainWindow
             ImGui.TextColored(Grey, "Loading game data...");
             return;
         }
-        DrawTargetPicker();
         if (TargetIndex() is not { } index)
         {
             ImGui.TextColored(Grey, dressPartner
@@ -33,31 +32,7 @@ public sealed partial class MainWindow
 
         var conflicts = Timed("conflicts", () => ModConflictsNow(index));
         var footer = ImGui.GetFrameHeightWithSpacing() * (1 + conflicts.Count);
-        if (ImGui.BeginChild("##slots", new Vector2(250, -footer), true))
-        {
-            // Una línea por espacio: nombre del espacio y, en gris, lo que lleva puesto.
-            foreach (var slot in EquipSlots.DisplayOrder)
-            {
-                var current = worn.TryGetValue(slot, out var w) ? data.Items.Get((uint)w.ItemId)?.Name : null;
-                var start = ImGui.GetCursorPos();
-                if (ImGui.Selectable($"{slot.DisplayName()}###slot{slot}", !bodySelected && selectedSlot == slot))
-                    SelectSlot(slot);
-                if (current is not null && ImGui.IsItemHovered()) ImGui.SetTooltip(current);
-                ImGui.SetCursorPos(start with { X = start.X + 78 });
-                ImGui.TextColored(Grey, current ?? "-");
-            }
-
-            // El cuerpo (Customize+), debajo de las prendas.
-            ImGui.Separator();
-            if (ImGui.Selectable("Customize+###bodyShape", bodySelected))
-            {
-                if (TargetIndex() is { } player) ApplyPendingDye(player, force: true);
-                bodySelected = true;
-            }
-        }
-        ImGui.EndChild();
-
-        ImGui.SameLine();
+        // Los espacios están en la barra lateral (MainWindow.Header.cs); aquí solo el editor.
         if (ImGui.BeginChild("##editor", new Vector2(0, -footer), true))
         {
             if (bodySelected) Timed("body editor", () => DrawBodyEditor(index));
@@ -351,24 +326,6 @@ public sealed partial class MainWindow
         var w = worn.GetValueOrDefault(selectedSlot);
         dye1 = w.Dye1;
         dye2 = w.Dye2;
-    }
-
-    private void DrawTargetPicker()
-    {
-        if (!link.Ready) return;
-        ImGui.TextUnformatted("Dressing:");
-        ImGui.SameLine();
-        var partner = dressPartner;
-        DrawToggle("##target", ref partner, "Yourself", "Your partner");
-        if (partner != dressPartner) SetTarget(partner);
-        if (dressPartner)
-        {
-            ImGui.SameLine();
-            var allows = link.PartnerAllows;
-            var list = new[] { ("gear", allows.Gear), ("dyes", allows.Dyes), ("mods", allows.Mods), ("body", allows.Body) }
-                .Where(p => p.Item2).Select(p => p.Item1).ToList();
-            ImGui.TextColored(Grey, list.Count == 0 ? "(they don't allow any changes)" : $"(they allow: {string.Join(", ", list)})");
-        }
     }
 
     private void SetTarget(bool partner)
