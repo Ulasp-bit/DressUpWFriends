@@ -22,7 +22,8 @@ public sealed class FileTransfers : IDisposable
     public const int MaxPerRequest = ModPack.MaxFiles;
     /// <summary>Lo máximo que se descarga en una sesión (para que nadie te llene el disco).</summary>
     public const long MaxSessionBytes = 2L * 1024 * 1024 * 1024;
-    private const int ParallelUploads = 3;
+    /// <summary>Cuántos archivos se envían a la vez (cada uno espera varios mensajes antes de empezar a subir).</summary>
+    public const int DefaultParallelUploads = 8;   // medido: 3→12 a la vez bajó 24 MB de 5.5 s a 4.8 s
     private static readonly TimeSpan AcceptTimeout = TimeSpan.FromMinutes(10);
 
     private readonly IBlobTransport blobs;
@@ -30,7 +31,7 @@ public sealed class FileTransfers : IDisposable
     private readonly FileStore store;
     private readonly Action<Exception, string> log;
     private readonly CancellationTokenSource stop = new();
-    private readonly SemaphoreSlim uploadSlots = new(ParallelUploads);
+    private readonly SemaphoreSlim uploadSlots;
 
     private readonly ConcurrentDictionary<string, (long Size, string Extension)> wanted = new();
     private readonly ConcurrentDictionary<string, byte> requested = new();
@@ -47,8 +48,10 @@ public sealed class FileTransfers : IDisposable
     public bool LimitReached { get; private set; }
     private long sentBytes;
 
-    public FileTransfers(IBlobTransport blobs, Func<string, JObject, Task> sendSecure, FileStore store, Action<Exception, string> log)
+    public FileTransfers(IBlobTransport blobs, Func<string, JObject, Task> sendSecure, FileStore store, Action<Exception, string> log,
+        int parallelUploads = DefaultParallelUploads)
     {
+        uploadSlots = new SemaphoreSlim(parallelUploads);
         this.blobs = blobs;
         this.sendSecure = sendSecure;
         this.store = store;
