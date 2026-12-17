@@ -31,7 +31,7 @@ public sealed partial class MainWindow
         }
 
         var conflicts = Timed("conflicts", () => ModConflictsNow(index));
-        var footer = ImGui.GetFrameHeightWithSpacing() * (1 + conflicts.Count);
+        var footer = ImGui.GetFrameHeightWithSpacing() + ConflictBoxSpace(conflicts.Count);
         // Los espacios están en la barra lateral (MainWindow.Header.cs); aquí solo el editor.
         if (ImGui.BeginChild("##editor", new Vector2(0, -footer), true))
         {
@@ -41,6 +41,15 @@ public sealed partial class MainWindow
         ImGui.EndChild();
 
         DrawConflicts(index, conflicts);
+        DrawBottomBar(index);
+    }
+
+    /// <summary>
+    /// Barra de abajo: Revert y Refresh a la izquierda, el último mensaje (se desvanece) en medio
+    /// y Save look, el único botón violeta, a la derecha.
+    /// </summary>
+    private void DrawBottomBar(int index)
+    {
         ImGui.BeginDisabled(!dresser.HasChanges);
         if (ImGui.Button("Revert all changes"))
             Report(dresser.RevertAll(index));
@@ -48,20 +57,36 @@ public sealed partial class MainWindow
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             ImGui.SetTooltip("Go back to exactly how you looked before your first change here.\nMods are only enabled temporarily.");
         ImGui.SameLine();
-        if (ImGui.Button("Refresh")) RefreshWorn();
-        ImGui.SameLine();
+        if (ImGuiComponents.IconButton("##refresh", FontAwesomeIcon.SyncAlt)) RefreshWorn();
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Refresh (read what you're wearing again).");
+
+        var style = ImGui.GetStyle();
+        var saveWidth = ImGui.CalcTextSize("Save look").X + style.FramePadding.X * 2 + 16;
+        var saveX = ImGui.GetContentRegionMax().X - saveWidth;
+
+        // El último mensaje, con su icono; se desvanece a los pocos segundos (el tooltip lo muestra entero).
+        if (lastResult is { } r && UiText.MessageAlpha(r.Shown, DateTime.UtcNow) is var alpha and > 0)
+        {
+            var color = Theme.WithAlpha(r.IsError ? Red : Green, alpha);
+            ImGui.SameLine();
+            ImGui.AlignTextToFramePadding();
+            ImGui.PushFont(UiBuilder.IconFont);
+            ImGui.TextColored(color, (r.IsError ? FontAwesomeIcon.Times : FontAwesomeIcon.Check).ToIconString());
+            ImGui.PopFont();
+            ImGui.SameLine();
+            var room = saveX - ImGui.GetCursorPosX() - style.ItemSpacing.X;
+            ImGui.TextColored(color, Fit(r.Text, room));
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(r.Text);
+        }
+
+        ImGui.SameLine(saveX);
         ImGui.BeginDisabled(dressPartner);
-        if (ImGui.Button("Save look")) AskToSave(SaveMode.Normal);
+        if (Theme.PrimaryButton("Save look", new Vector2(saveWidth, 0))) AskToSave(SaveMode.Normal);
         ImGui.EndDisabled();
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             ImGui.SetTooltip(dressPartner
                 ? "Your partner saves their own look."
                 : "Save what you're wearing as a Glamourer design, with its mods and their options.");
-        if (lastResult is { } r)
-        {
-            ImGui.SameLine();
-            ImGui.TextColored(r.IsError ? Red : Green, r.Text);
-        }
     }
 
     /// <summary>
@@ -436,22 +461,54 @@ public sealed partial class MainWindow
         options is null ? "own" : string.Join(";", options.OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key}={string.Join(",", g.Value)}"));
 
     /// <summary>Un aviso por choque, con un botón por mod para elegir cuál se ve.</summary>
+    private float conflictBoxHeight;   // alto real del recuadro de choques en el frame anterior
+
+    /// <summary>Lo que ocupa el recuadro de choques (0 si no hay), para dejarle sitio debajo del editor.</summary>
+    private float ConflictBoxSpace(int count)
+    {
+        if (count == 0) return 0;
+        var guess = ImGui.GetFrameHeightWithSpacing() * 2 * count + ImGui.GetStyle().WindowPadding.Y * 2;
+        return (conflictBoxHeight > 0 ? conflictBoxHeight : guess) + ImGui.GetStyle().ItemSpacing.Y;
+    }
+
+    /// <summary>
+    /// Recuadro con borde amarillo: cada choque en texto que se ajusta al ancho y, debajo, los dos botones
+    /// para elegir qué mod se ve. Su alto se mide cada frame para que no corte ni sobre espacio.
+    /// </summary>
     private void DrawConflicts(int index, IReadOnlyList<ModConflict> conflicts)
     {
-        foreach (var (conflict, i) in conflicts.Select((c, i) => (c, i)))
+        if (conflicts.Count == 0)
         {
-            var shows = conflict.Winner is { } w ? $"\"{Short(w.Name)}\" shows." : "Only one of them shows.";
-            ImGui.TextColored(Yellow, $"\"{Short(conflict.First.Name)}\" and \"{Short(conflict.Second.Name)}\" both change {string.Join(", ", conflict.Parts)}. {shows}");
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Both mods replace the same game files, so only one can show there.\nChoose which one; it goes above the other in Penumbra.");
-            foreach (var mod in new[] { conflict.First, conflict.Second })
-            {
-                ImGui.SameLine();
-                ImGui.BeginDisabled(conflict.Winner == mod);
-                if (ImGui.SmallButton($"Use {Short(mod.Name)}###prefer{i}{mod.Directory}")) Report(dresser.PreferMod(index, mod));
-                ImGui.EndDisabled();
-            }
+            conflictBoxHeight = 0;
+            return;
         }
+        var height = ConflictBoxSpace(conflicts.Count) - ImGui.GetStyle().ItemSpacing.Y;
+        ImGui.PushStyleColor(ImGuiCol.Border, Theme.Warn);
+        if (ImGui.BeginChild("##conflicts", new Vector2(0, height), true))
+        {
+            foreach (var (conflict, i) in conflicts.Select((c, i) => (c, i)))
+            {
+                var shows = conflict.Winner is { } w ? $"\"{Short(w.Name)}\" shows." : "Only one of them shows.";
+                ImGui.PushStyleColor(ImGuiCol.Text, Yellow);
+                ImGui.TextWrapped($"\"{Short(conflict.First.Name)}\" and \"{Short(conflict.Second.Name)}\" both change {string.Join(", ", conflict.Parts)}. {shows}");
+                ImGui.PopStyleColor();
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Both mods replace the same game files, so only one can show there.\nChoose which one; it goes above the other in Penumbra.");
+                var first = true;
+                foreach (var mod in new[] { conflict.First, conflict.Second })
+                {
+                    if (!first) ImGui.SameLine();
+                    first = false;
+                    ImGui.BeginDisabled(conflict.Winner == mod);
+                    if (ImGui.SmallButton($"Use {Short(mod.Name)}###prefer{i}{mod.Directory}")) Report(dresser.PreferMod(index, mod));
+                    ImGui.EndDisabled();
+                }
+            }
+            var style = ImGui.GetStyle();
+            conflictBoxHeight = Math.Min(ImGui.GetCursorPosY() - style.ItemSpacing.Y + style.WindowPadding.Y, 180);
+        }
+        ImGui.EndChild();
+        ImGui.PopStyleColor();
     }
 
     private static string Short(string name) => name.Length <= 28 ? name : name[..25] + "...";

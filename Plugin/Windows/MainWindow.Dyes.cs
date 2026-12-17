@@ -253,7 +253,7 @@ public sealed partial class MainWindow
         pendingDye = null;
         dyePreview = null;
         var result = dresser.SetAdvancedDyes(index, new Dictionary<MaterialRow, RowValues> { [p.Row] = p.Values }, p.Legacy);
-        lastResult = (result.Message, result.IsError);
+        lastResult = (result.Message, result.IsError, DateTime.UtcNow);
         if (result.IsError) return;
         localEdits[p.Row] = p.Values;
         materials[p.Row] = p.Values;
@@ -263,7 +263,7 @@ public sealed partial class MainWindow
     /// <summary>Tras pegar o reiniciar: mostrar el resultado y volver a leer el estado.</summary>
     private void DyeAction(ActionResult result, IEnumerable<(MaterialRow Row, RowValues Values)> applied)
     {
-        lastResult = (result.Message, result.IsError);
+        lastResult = (result.Message, result.IsError, DateTime.UtcNow);
         if (result.IsError) return;
         foreach (var (row, values) in applied) localEdits[row] = values;
         RefreshWorn();
