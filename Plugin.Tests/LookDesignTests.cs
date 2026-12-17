@@ -66,4 +66,57 @@ public class LookDesignTests
         Assert.True((bool)state["Customize"]!["Race"]!["Apply"]!);
         Assert.Null(state["Mods"]);
     }
+
+    // Body (0101...) con dos filas; Legs (0103...) con una. Body lleva ahora la prenda 42 (State()).
+    private static JObject StateWithDyes()
+    {
+        var state = State();
+        state["Equipment"]!["Legs"] = new JObject { ["ItemId"] = 77, ["Apply"] = true };
+        state["Materials"] = new JObject
+        {
+            ["0101021E"] = new JObject { ["Enabled"] = true },
+            ["0101031E"] = new JObject { ["Enabled"] = true },
+            ["0103041E"] = new JObject { ["Enabled"] = true },
+        };
+        return state;
+    }
+
+    private static string[] Rows(JObject design) => ((JObject)design["Materials"]!).Properties().Select(p => p.Name).ToArray();
+
+    [Fact]
+    public void Advanced_dyes_of_an_item_you_no_longer_wear_are_not_saved()
+    {
+        // Antes de la sesión: Body era la prenda 10 (con sus tintes avanzados); tu pareja te puso la 42.
+        var history = new LookDesign.DyeHistory(new Dictionary<EquipSlot, ulong> { [EquipSlot.Body] = 10, [EquipSlot.Legs] = 77 }, new Dictionary<MaterialRow, ulong>());
+        var design = LookDesign.Build(StateWithDyes(), "x", [], history);
+
+        Assert.Equal(["0103041E"], Rows(design)); // los de Legs siguen: es la misma prenda
+    }
+
+    [Fact]
+    public void Advanced_dyes_put_on_the_current_item_are_saved()
+    {
+        var row = MaterialRow.FromKey(0x0101021E)!.Value;
+        var history = new LookDesign.DyeHistory(new Dictionary<EquipSlot, ulong> { [EquipSlot.Body] = 10, [EquipSlot.Legs] = 77 },
+            new Dictionary<MaterialRow, ulong> { [row] = 42 });
+
+        Assert.Equal(["0101021E", "0103041E"], Rows(LookDesign.Build(StateWithDyes(), "x", [], history)));
+    }
+
+    [Fact]
+    public void Advanced_dyes_put_on_an_item_you_changed_afterwards_are_not_saved()
+    {
+        var row = MaterialRow.FromKey(0x0101021E)!.Value;
+        var history = new LookDesign.DyeHistory(new Dictionary<EquipSlot, ulong> { [EquipSlot.Body] = 42, [EquipSlot.Legs] = 77 },
+            new Dictionary<MaterialRow, ulong> { [row] = 5 }); // se tiñó la prenda 5 y luego te pusieron la 42
+
+        Assert.Equal(["0101031E", "0103041E"], Rows(LookDesign.Build(StateWithDyes(), "x", [], history)));
+    }
+
+    [Fact]
+    public void Without_changes_in_the_session_all_advanced_dyes_stay()
+    {
+        var history = new LookDesign.DyeHistory(null, new Dictionary<MaterialRow, ulong>());
+        Assert.Equal(3, Rows(LookDesign.Build(StateWithDyes(), "x", [], history)).Length);
+    }
 }

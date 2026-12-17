@@ -20,6 +20,9 @@ public sealed class OutfitSnapshot
     /// <summary>¿Hay cambios nuestros que se puedan revertir?</summary>
     public bool HasChanges => original is not null;
 
+    /// <summary>El estado de antes del primer cambio (lo que da Glamourer), o null si no hay cambios.</summary>
+    public string? Original => original;
+
     /// <summary>
     /// Llamar justo antes de cada cambio. Solo captura la primera vez. Devuelve false si no se pudo
     /// capturar: en ese caso no hay que hacer el cambio, porque luego no se podría revertir.

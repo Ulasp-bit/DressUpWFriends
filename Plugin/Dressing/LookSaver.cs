@@ -23,7 +23,7 @@ public sealed class LookSaver(GlamourerIpc glamourer, PenumbraIpc penumbra, Dres
                 return new ActionResult("Couldn't read your look from Glamourer.", true);
 
             var mods = includeMods ? WornMods(objectIndex) : [];
-            var (ec, _) = glamourer.CreateDesign(LookDesign.Build(state, name, mods), name);
+            var (ec, _) = glamourer.CreateDesign(LookDesign.Build(state, name, mods, dresser.DyeHistory()), name);
             if (ec != GlamourerApiEc.Success) return new ActionResult(GlamourerIpc.Describe(ec), true);
 
             var kept = mods.Count(m => temporaryMods.IsTemporary(m.Directory));

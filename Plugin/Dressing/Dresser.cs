@@ -58,6 +58,21 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
     /// <summary>Filas de tinte avanzado que cambiamos (al revertir, se devuelven al valor del juego).</summary>
     private readonly HashSet<MaterialRow> touchedRows = [];
 
+    /// <summary>Sobre qué prenda se puso cada tinte avanzado (para no guardar los de una prenda que ya no llevas).</summary>
+    private readonly Dictionary<MaterialRow, ulong> dyedOn = [];
+
+    /// <summary>Para guardar el look: qué llevabas antes y sobre qué prenda se puso cada tinte avanzado.</summary>
+    public LookDesign.DyeHistory DyeHistory()
+    {
+        Dictionary<EquipSlot, ulong>? before = null;
+        if (snapshot.Original is { } original)
+        {
+            try { before = GlamourerStateReader.ReadEquipment(GlamourerShare.Decode(original)).ToDictionary(e => e.Key, e => e.Value.ItemId); }
+            catch (Exception) { before = null; }
+        }
+        return new LookDesign.DyeHistory(before, new Dictionary<MaterialRow, ulong>(dyedOn));
+    }
+
     /// <summary>Perfil temporal de Customize+ que pusimos (en qué personaje), o null si no hay.</summary>
     private int? bodyIndex;
 
@@ -135,6 +150,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         ResetBodyProfile();
         RemoveTemporaryMods();
         touchedRows.Clear();
+        dyedOn.Clear();
         snapshot.Forget();
     }
 
@@ -162,6 +178,13 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         if (ec is not (GlamourerApiEc.Success or GlamourerApiEc.NothingDone))
             return new ActionResult(GlamourerIpc.Describe(ec), true);
         touchedRows.UnionWith(rows.Keys);
+        try
+        {
+            var worn = glamourer.GetOutfit(objectIndex).Equipment;
+            foreach (var row in rows.Keys)
+                if (worn.TryGetValue(row.Slot, out var item)) dyedOn[row] = item.ItemId;
+        }
+        catch (Exception) { /* sin dato: al guardar se decide con lo de antes de la sesión */ }
         return new ActionResult(rows.Count == 1
             ? $"Row {MaterialRow.RowName(rows.Keys.First().Row)} updated."
             : $"{rows.Count} rows updated.", false);
@@ -176,6 +199,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
 
         var ec = glamourer.ApplyMaterials(objectIndex, AdvancedDyeJson.Revert(rows));
         touchedRows.ExceptWith(rows);
+        foreach (var row in rows) dyedOn.Remove(row);
         var ok = ec is GlamourerApiEc.Success or GlamourerApiEc.NothingDone;
         return new ActionResult(ok ? (rows.Count == 1 ? "Row reset." : "Rows reset.") : GlamourerIpc.Describe(ec), !ok);
     }
@@ -331,6 +355,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         if (touchedRows.Count == 0) return false;
         glamourer.ApplyMaterials(objectIndex, AdvancedDyeJson.Revert(touchedRows));
         touchedRows.Clear();
+        dyedOn.Clear();
         return true;
     }
 
