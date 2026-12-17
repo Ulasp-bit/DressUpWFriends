@@ -74,10 +74,29 @@ public sealed partial class MainWindow
         var currentWorn = worn.GetValueOrDefault(selectedSlot);
         var currentItem = data.Items.Get((uint)currentWorn.ItemId);
 
-        ImGui.TextUnformatted($"{selectedSlot.DisplayName()}:");
+        ImGui.PushFont(UiBuilder.IconFont);
+        ImGui.TextColored(Theme.Violet, SlotIcon(selectedSlot).ToIconString());
+        ImGui.PopFont();
+        ImGui.SameLine();
+        ImGui.TextColored(Theme.Lilac, selectedSlot.DisplayName().ToUpperInvariant());
         ImGui.SameLine();
         ImGui.TextColored(Grey, currentItem?.Name ?? "-");
+        ImGui.Spacing();
 
+        // Secciones plegables, en el mismo orden de siempre: tintes, prenda y, si hay mod, sus opciones.
+        if (Theme.Section("Dyes", "secDyes")) DrawSlotDyes(data, index, currentWorn, currentItem);
+        if (Theme.Section("Item", "secItem"))
+        {
+            var showMods = view == EditorView.Mods;
+            DrawToggle("##itemKind", ref showMods, "Game items", "Penumbra mods");
+            view = showMods ? EditorView.Mods : EditorView.GameItems;
+            if (view == EditorView.Mods) DrawModPicker(index, currentItem);
+            else DrawItemPicker(data, index, currentItem);
+        }
+    }
+
+    private void DrawSlotDyes(Catalogs data, int index, WornItem currentWorn, CatalogItem? currentItem)
+    {
         // Tintes arriba. Los avanzados se abren en una ventana aparte, pegada a la derecha.
         // Si ya lleva algo, se re-aplica al cambiar el tinte; si no, se usan al ponerse una prenda.
         var dyeCount = currentItem?.DyeCount ?? 2;
@@ -92,14 +111,6 @@ public sealed partial class MainWindow
         if (ImGui.Button(advancedDyes ? "Advanced dyes <<" : "Advanced dyes >>")) advancedDyes = !advancedDyes;
         if (wasOpen) ImGui.PopStyleColor();
         if (advancedDyes) sideDyes = (index, currentItem);
-
-        // Qué ponerse: las dos pestañas y, debajo, el combobox.
-        ImGui.Separator();
-        var showMods = view == EditorView.Mods;
-        DrawToggle("##itemKind", ref showMods, "Game items", "Penumbra mods");
-        view = showMods ? EditorView.Mods : EditorView.GameItems;
-        if (view == EditorView.Mods) DrawModPicker(index, currentItem);
-        else DrawItemPicker(data, index, currentItem);
     }
 
     /// <summary>
@@ -218,11 +229,10 @@ public sealed partial class MainWindow
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip($"The mod is enabled only temporarily, with priority {PenumbraIpc.TemporaryPriority:N0} so it wins over your other mods.");
 
-        // Opciones, siempre a la vista.
-        ImGui.Separator();
-        ImGui.TextUnformatted("Options");
-        ImGui.SameLine();
-        ImGui.TextColored(Grey, active ? "(changes show right away)" : "(applied when you press Equip)");
+        // Opciones, siempre a la vista (en su propia sección).
+        ImGui.Spacing();
+        if (!Theme.Section("Mod options", "secOptions")) return;
+        ImGui.TextColored(Grey, active ? "Changes show right away." : "Applied when you press Equip.");
         if (ImGui.BeginChild("##modOptions", Vector2.Zero, false))
             DrawModOptions(index, mod, applyNow: active);
         ImGui.EndChild();
