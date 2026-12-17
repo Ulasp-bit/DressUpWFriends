@@ -146,6 +146,25 @@ public class ModBundleTests : IDisposable
     }
 
     [Fact]
+    public void Installing_through_a_named_download_folder_leaves_nothing_behind()
+    {
+        var (root, dir) = MakeMod();
+        var sender = new FileStore(NewFolder());
+        var (bundle, reference) = sender.BuildBundle(root, dir, "Cute Top");
+        var (receiver, _) = Receive(sender, bundle, NewFolder());
+        var partnerRoot = NewFolder();
+        var temp = FileStore.DownloadFolderName(reference);
+
+        // Una copia cortada de antes (juego cerrado a medias) no estorba.
+        Directory.CreateDirectory(Path.Combine(partnerRoot, temp, "old"));
+        Assert.True(ModBundle.IsSafeDirectory(temp));
+        Assert.Equal(("Cute Top", true), receiver.Install(partnerRoot, bundle, temp));
+        Assert.True(File.Exists(Path.Combine(partnerRoot, "Cute Top", "files", "top.mdl")));
+        Assert.False(Directory.Exists(Path.Combine(partnerRoot, temp)));
+        Assert.False(Directory.Exists(Path.Combine(partnerRoot, "Cute Top", "old")));
+    }
+
+    [Fact]
     public void A_different_mod_with_the_same_folder_is_never_overwritten()
     {
         var (root, dir) = MakeMod();

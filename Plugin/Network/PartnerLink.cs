@@ -232,6 +232,7 @@ public sealed class PartnerLink : IDisposable
 
     public void Tick()
     {
+        TickAbandonedInstalls();
         if (session is null) return;
         if (session.State != SessionState.Connected)
         {
@@ -558,7 +559,10 @@ public sealed class PartnerLink : IDisposable
     public void DiscardPartnerMods()
     {
         OfferSave = false;
-        try { temporaryMods.RemoveAll(); }
+        // Las copias que siguen en curso se borran cuando terminen (borrarlas a medias choca con la copia).
+        var copying = incoming.Values.Where(m => m.Install is { IsCompleted: false }).Select(m => m.TempFolder)
+            .Concat(abandonedInstalls.Select(a => a.TempFolder)).OfType<string>().ToHashSet();
+        try { temporaryMods.RemoveAll(copying); }
         catch (Exception e) { log.Warning(e, "Could not remove the mods from your partner."); }
     }
 
@@ -583,6 +587,9 @@ public sealed class PartnerLink : IDisposable
         if (!keepPartnerMods) DiscardPartnerMods();
         preparing.Clear();
         sentBundles.Clear();
+        // Si un mod se estaba copiando a Penumbra, se vigila hasta que termine para borrarlo.
+        foreach (var pending in incoming.Values)
+            if (pending is { Install: { } install, TempFolder: { } temp }) abandonedInstalls.Add((install, temp));
         incoming.Clear();
         installedFromPartner.Clear();
     }
@@ -627,6 +634,33 @@ public sealed class PartnerLink : IDisposable
         public Task<string?>? Check;          // ¿ya está instalado? (calcular hashes tarda)
         public bool Downloading;
         public Task<(string Directory, bool Created)>? Install;
+        public string? TempFolder;            // donde se arma (anotada como temporal mientras se copia)
+    }
+
+    /// <summary>
+    /// Copias a Penumbra que seguían en curso cuando terminó la sesión: al acabar, se borran (nadie las
+    /// pidió guardar). Se revisan aunque ya no haya sesión.
+    /// </summary>
+    private readonly List<(Task<(string Directory, bool Created)> Install, string TempFolder)> abandonedInstalls = [];
+
+    private void TickAbandonedInstalls()
+    {
+        for (var i = abandonedInstalls.Count - 1; i >= 0; i--)
+        {
+            var (install, temp) = abandonedInstalls[i];
+            if (!install.IsCompleted) continue;
+            abandonedInstalls.RemoveAt(i);
+            try
+            {
+                if (install.IsCompletedSuccessfully && install.Result.Created)
+                {
+                    temporaryMods.Add(install.Result.Directory);
+                    temporaryMods.RemoveOne(install.Result.Directory);
+                }
+                temporaryMods.RemoveOne(temp);
+            }
+            catch (Exception e) { log.Warning(e, "Could not remove a mod that arrived after the session ended."); }
+        }
     }
 
     private void TickIncoming(string directory, Incoming mod, bool arrived, bool retry)
@@ -681,11 +715,15 @@ public sealed class PartnerLink : IDisposable
                 mod.Downloading = false;
                 var root = penumbra.ModRoot();
                 var bundle = mod.Bundle;
-                mod.Install = Task.Run(() => files.Install(root, bundle));
+                var temp = mod.TempFolder = FileStore.DownloadFolderName(mod.Ref);
+                temporaryMods.Add(temp);
+                mod.Install = Task.Run(() => files.Install(root, bundle, temp));
                 return;
             }
             if (mod.Install is { IsCompleted: true } install)
             {
+                // Ya se movió (o falló): la carpeta de armado ya no debe quedar.
+                if (mod.TempFolder is { } temp) temporaryMods.RemoveOne(temp);
                 if (install.IsCompletedSuccessfully) FinishIncoming(directory, mod, install.Result.Directory, isNew: install.Result.Created);
                 else
                 {

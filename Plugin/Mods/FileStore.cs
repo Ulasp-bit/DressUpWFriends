@@ -138,7 +138,13 @@ public sealed class FileStore
     /// si ya hay una carpeta con ese nombre y es distinta, usa "nombre (from partner)", "(from partner 2)"...
     /// Devuelve el nombre de la carpeta y si la creó (solo esas se pueden borrar después).
     /// </summary>
-    public (string Directory, bool Created) Install(string modRoot, ModBundle bundle)
+    /// <summary>
+    /// Carpeta donde se arma un mod que llega (dentro de la de Penumbra, para poder moverla al final). Se
+    /// anota como temporal antes de copiar: si el juego se cierra a medias, se borra al volver a abrirlo.
+    /// </summary>
+    public static string DownloadFolderName(BundleRef reference) => $"DressUpWFriends download {reference.Hash[..12]}";
+
+    public (string Directory, bool Created) Install(string modRoot, ModBundle bundle, string? tempName = null)
     {
         foreach (var candidate in Candidates(bundle.Directory))
         {
@@ -148,7 +154,7 @@ public sealed class FileStore
                 if (Matches(folder, bundle)) return (candidate, false);
                 continue;
             }
-            var temp = folder + ".part";
+            var temp = tempName is null ? folder + ".part" : ModFolder(modRoot, tempName);
             if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true);
             foreach (var (relative, file) in bundle.Files)
             {

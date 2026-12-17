@@ -61,7 +61,11 @@ public sealed class TemporaryMods(Configuration config, Action save, PenumbraIpc
     }
 
     /// <summary>Borra todos los temporales. false si Penumbra no está para hacerlo (queda para después).</summary>
-    public bool RemoveAll() => Remove(config.TemporaryMods.ToList());
+    public bool RemoveAll(IReadOnlyCollection<string>? except = null) =>
+        Remove(config.TemporaryMods.Where(d => except is null || !except.Contains(d)).ToList());
+
+    /// <summary>Borra solo ese (de Penumbra si lo tiene, si no la carpeta). false si Penumbra no está.</summary>
+    public bool RemoveOne(string directory) => Remove([directory]);
 
     private bool Remove(List<string> directories)
     {
