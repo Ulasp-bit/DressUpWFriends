@@ -376,7 +376,7 @@ public sealed class MainWindow : Window
         var percent = (bodyScaleDrag ?? dresser.BodyScale) * 100f;
         ImGui.SetNextItemWidth(-reloadWidth);
         var changed = ImGui.SliderFloat("##bodyScale", ref percent, BodyProfile.MinScale * 100f, BodyProfile.MaxScale * 100f, "Overall size %.0f%%");
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Scales the whole character. Ctrl+click to type a number.");
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Scales the whole character. Ctrl+click to type a number.\nWhile it isn't 100%, SimpleHeels can't move this character.");
         if (changed) bodyScaleDrag = percent / 100f;
         var released = ImGui.IsItemDeactivatedAfterEdit();
         if (bodyScaleDrag is { } scale && (released || DateTime.UtcNow - lastBodyApply > TimeSpan.FromMilliseconds(50)))

@@ -9,6 +9,7 @@ namespace DressUpWFriends.Plugin.Dressing;
 ///
 /// El hueso raíz ("n_root") escala al personaje entero, así que el "tamaño general" es multiplicar su
 /// Scaling. Se aplica encima del perfil elegido (o del que ya tenías) sin tocar los demás huesos.
+/// Ojo: mientras n_root esté cambiado, SimpleHeels no funciona en ese personaje.
 /// </summary>
 public static class BodyProfile
 {
@@ -27,6 +28,9 @@ public static class BodyProfile
 
         if (bones[RootBone] is not JObject root)
         {
+            // Sin cambio de tamaño no hace falta la raíz. Y conviene no ponerla: si C+ toca n_root,
+            // SimpleHeels deja de funcionar en ese personaje (lo dice en su propia ventana).
+            if (Math.Abs(scale - 1f) < 0.0005f) return profile.ToString(Formatting.None);
             root = NeutralBone();
             bones[RootBone] = root;
         }

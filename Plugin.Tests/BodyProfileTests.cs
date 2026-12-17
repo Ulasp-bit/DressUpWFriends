@@ -41,9 +41,12 @@ public class BodyProfileTests
     [Theory]
     [InlineData(3f, BodyProfile.MaxScale)]
     [InlineData(0.1f, BodyProfile.MinScale)]
-    [InlineData(float.NaN, 1f)]
     public void Keeps_the_size_within_limits(float asked, float expected) =>
         Assert.Equal(expected, Vec(Root(BodyProfile.WithOverallScale(null, asked))["Scaling"]!)[0], 4);
+
+    [Fact]
+    public void A_broken_size_means_normal_size() =>
+        Assert.Null(JObject.Parse(BodyProfile.WithOverallScale(null, float.NaN))["Bones"]!["n_root"]);
 
     [Theory]
     [InlineData("not json")]
@@ -51,4 +54,20 @@ public class BodyProfileTests
     [InlineData("{\"Bones\":5}")]
     public void A_broken_profile_is_treated_as_empty(string broken) =>
         Assert.Equal([1.1f, 1.1f, 1.1f], Vec(Root(BodyProfile.WithOverallScale(broken, 1.1f))["Scaling"]!));
+
+    [Fact]
+    public void At_normal_size_the_root_bone_is_not_added()
+    {
+        // Si C+ toca n_root, SimpleHeels deja de funcionar en ese personaje: solo se agrega si hace falta.
+        var json = BodyProfile.WithOverallScale("""{"Bones":{"j_kao":{"Scaling":{"X":2,"Y":2,"Z":2}}}}""", 1f);
+        Assert.Null(JObject.Parse(json)["Bones"]!["n_root"]);
+        Assert.NotNull(JObject.Parse(json)["Bones"]!["j_kao"]);
+    }
+
+    [Fact]
+    public void A_root_bone_that_was_already_there_is_kept()
+    {
+        var json = BodyProfile.WithOverallScale("""{"Bones":{"n_root":{"Scaling":{"X":1.2,"Y":1.2,"Z":1.2}}}}""", 1f);
+        Assert.Equal(1.2f, JObject.Parse(json)["Bones"]!["n_root"]!["Scaling"]!["X"]!.Value<float>(), 3);
+    }
 }
