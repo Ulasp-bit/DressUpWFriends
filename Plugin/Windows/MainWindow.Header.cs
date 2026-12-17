@@ -26,36 +26,39 @@ public sealed partial class MainWindow
     private void DrawHeader()
     {
         // Las tres páginas, como botones grandes.
+        var topY = ImGui.GetCursorPosY();
         NavButton(Page.Glamour, FontAwesomeIcon.Tshirt, "Glamour");
         ImGui.SameLine();
         NavButton(Page.Body, FontAwesomeIcon.Child, "Customize+");
         ImGui.SameLine();
         NavButton(Page.Partner, FontAwesomeIcon.UserFriends, "Partner");
-
-        // A quién vistes (solo con sesión).
-        if (link.Ready && page != Page.Partner)
-        {
-            ImGui.SameLine(0, 24 * Scale);
-            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + (NavHeight - ImGui.GetFrameHeight()) / 2);
-            var partner = dressPartner;
-            ImGui.BeginGroup();
-            Theme.Pill("##target", ref partner, "Yourself", "Partner");
-            ImGui.EndGroup();
-            if (partner != dressPartner) SetTarget(partner);
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip($"Who you are dressing.\nYour partner allows you to change: {UiText.Allows(link.PartnerAllows)}.");
-        }
+        var navEnd = ImGui.GetItemRectMax().X - ImGui.GetWindowPos().X + ImGui.GetScrollX();
 
         // Chips a la derecha: estado de la sesión y de los plugins.
         var (sessionText, sessionColor) = SessionChip();
         var (allOk, summary) = UiText.StatusSummary(statuses);
         var pluginText = allOk ? "Plugins" : "Plugins missing";
         var gearWidth = ImGui.GetFrameHeight();
-        var chipsWidth = ChipWidth(sessionText) + ImGui.GetStyle().ItemSpacing.X + ChipWidth(pluginText)
-            + ImGui.GetStyle().ItemSpacing.X + gearWidth;
-        var afterNav = ImGui.GetItemRectMax().X - ImGui.GetWindowPos().X + ImGui.GetStyle().ItemSpacing.X;
-        ImGui.SameLine(Math.Max(afterNav, ImGui.GetContentRegionMax().X - chipsWidth));
-        var chipY = ImGui.GetCursorPosY() + (NavHeight - ImGui.GetFrameHeight()) / 2;   // centrados con los botones
+        var spacing = ImGui.GetStyle().ItemSpacing.X;
+        var chipsWidth = ChipWidth(sessionText) + spacing + ChipWidth(pluginText) + spacing + gearWidth;
+        var chipY = topY + (NavHeight - ImGui.GetFrameHeight()) / 2;   // centrados con los botones
+
+        // A quién vistes (solo con sesión): centrado entre los botones de página y los chips.
+        var pillWidth = Theme.SegmentedWidth("Yourself", "Partner");
+        var showTarget = link.Ready && page != Page.Partner;
+        var chipsX = Math.Max(navEnd + spacing + (showTarget ? pillWidth + 2 * spacing : 0), ImGui.GetContentRegionMax().X - chipsWidth);
+        if (showTarget)
+        {
+            ImGui.SameLine(navEnd + Math.Max(spacing, (chipsX - navEnd - pillWidth) / 2));
+            ImGui.SetCursorPosY(chipY);
+            var partner = dressPartner;
+            Theme.Segmented("##target", ref partner, "Yourself", "Partner");
+            if (partner != dressPartner) SetTarget(partner);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip($"Who you are dressing.\nYour partner allows you to change: {UiText.Allows(link.PartnerAllows)}.");
+        }
+
+        ImGui.SameLine(chipsX);
         ImGui.SetCursorPosY(chipY);
         if (Theme.Chip(sessionText, sessionColor, "sessionChip")) page = Page.Partner;
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Open the partner page.");

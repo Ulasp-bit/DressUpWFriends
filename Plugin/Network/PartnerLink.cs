@@ -148,14 +148,26 @@ public sealed class PartnerLink : IDisposable
     public void Host() => Start(s => s.HostAsync());
     public void Join(string code) => Start(s => s.JoinAsync(code));
 
+    // Salir tú: la sesión se suelta en el acto. Si siguiera aquí mientras se desconecta, el siguiente cuadro
+    // la vería "cortada" como si tu pareja se hubiera ido y volvería a ofrecer guardar el look.
     public void Leave()
     {
         var current = session;
+        session = null;
+        OfferSave = false;
         EndPartner();
         if (current is not null) _ = Run(async () =>
         {
-            await current.LeaveAsync();
-            await current.Transport.DisconnectAsync();
+            try
+            {
+                await current.LeaveAsync();
+                await current.Transport.DisconnectAsync();
+            }
+            finally
+            {
+                current.Dispose();
+                if (current.Transport is IAsyncDisposable disposable) await disposable.DisposeAsync();
+            }
         });
     }
 

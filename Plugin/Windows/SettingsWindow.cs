@@ -146,7 +146,7 @@ public sealed class SettingsWindow : Window
             config.ShowTransferNotifications = notify;
             save();
         }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("A small notification in the corner of the screen with a progress bar.\nIt shows even when this window is closed.");
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("A small notification at the top right of the screen with a progress bar.\nIt shows even when this window is closed.");
     }
 
     // ---------------------------------------------------------------- Carpeta de Penumbra

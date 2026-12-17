@@ -1,5 +1,6 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Utility;
 
 namespace DressUpWFriends.Plugin.Windows;
 
@@ -133,6 +134,47 @@ public static class Theme
     }
 
     // Interruptor de dos lados en forma de píldora; el lado elegido va en violeta.
+    // Ancho del interruptor de dos mitades (para centrarlo antes de dibujarlo).
+    public static float SegmentedWidth(string firstLabel, string secondLabel) =>
+        2 * (Math.Max(ImGui.CalcTextSize(firstLabel).X, ImGui.CalcTextSize(secondLabel).X) + 28 * ImGuiHelpers.GlobalScale);
+
+    // Interruptor de dos mitades en una sola pastilla redonda, con una línea en medio; la mitad elegida
+    // va en violeta. Se dibuja a mano para que las dos mitades queden exactamente a la misma altura.
+    public static void Segmented(string id, ref bool second, string firstLabel, string secondLabel)
+    {
+        var height = ImGui.GetFrameHeight();
+        var half = SegmentedWidth(firstLabel, secondLabel) / 2;
+        var start = ImGui.GetCursorScreenPos();
+        var draw = ImGui.GetWindowDrawList();
+        var radius = height / 2;
+        var end = start + new Vector2(half * 2, height);
+        draw.AddRectFilled(start, end, ImGui.GetColorU32(Panel), radius);
+
+        ImGui.PushID(id);
+        for (var i = 0; i < 2; i++)
+        {
+            var isSecond = i == 1;
+            var min = start + new Vector2(half * i, 0);
+            var max = min + new Vector2(half, height);
+            ImGui.SetCursorScreenPos(min);
+            if (ImGui.InvisibleButton($"##half{i}", new Vector2(half, height))) second = isSecond;
+            var on = isSecond == second;
+            var hovered = ImGui.IsItemHovered();
+            var corners = isSecond ? ImDrawFlags.RoundCornersRight : ImDrawFlags.RoundCornersLeft;
+            if (on || hovered) draw.AddRectFilled(min, max, ImGui.GetColorU32(on ? (hovered ? VioletHover : Violet) : PanelHover), radius, corners);
+            var label = isSecond ? secondLabel : firstLabel;
+            var text = ImGui.CalcTextSize(label);
+            draw.AddText(min + (new Vector2(half, height) - text) / 2, ImGui.GetColorU32(on ? OnAccent : TextSoft), label);
+        }
+        ImGui.PopID();
+        draw.AddLine(start + new Vector2(half, 4 * ImGuiHelpers.GlobalScale), start + new Vector2(half, height - 4 * ImGuiHelpers.GlobalScale),
+            ImGui.GetColorU32(Border), 1);
+        draw.AddRect(start, end, ImGui.GetColorU32(Border), radius);
+        // Un solo elemento para el resto de la ventana (SameLine, tooltip).
+        ImGui.SetCursorScreenPos(start);
+        ImGui.Dummy(end - start);
+    }
+
     public static void Pill(string id, ref bool second, string firstLabel, string secondLabel)
     {
         var height = ImGui.GetFrameHeight();

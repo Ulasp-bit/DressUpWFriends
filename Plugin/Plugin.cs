@@ -26,7 +26,6 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] private static IClientState ClientState { get; set; } = null!;
     [PluginService] private static IFramework Framework { get; set; } = null!;
     [PluginService] private static ITextureProvider Textures { get; set; } = null!;
-    [PluginService] private static INotificationManager Notifications { get; set; } = null!;
 
     private readonly WindowSystem windows = new("DressUpWFriends");
     private readonly MainWindow mainWindow;
@@ -39,7 +38,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly PartnerLink link;
     private readonly SettingsWindow settingsWindow;
     private bool wasReady;
-    private readonly TransferNotifications transferNotifications = new(Notifications);
+    private readonly TransferNotifications transferNotifications = new();
     private readonly TemporaryMods temporaryMods;
 
     // Se llena en segundo plano; "volatile" para que el hilo de la UI vea el valor nuevo en cuanto esté listo.
@@ -88,6 +87,7 @@ public sealed class Plugin : IDalamudPlugin
         windows.AddWindow(settingsWindow);
 
         PluginInterface.UiBuilder.Draw += windows.Draw;
+        PluginInterface.UiBuilder.Draw += transferNotifications.Draw;
         PluginInterface.UiBuilder.OpenMainUi += ToggleMainWindow;
         // El engranaje de /xlplugins abre la ventana de ajustes.
         PluginInterface.UiBuilder.OpenConfigUi += ToggleSettings;
@@ -192,6 +192,7 @@ public sealed class Plugin : IDalamudPlugin
         PluginInterface.UiBuilder.OpenConfigUi -= ToggleSettings;
         PluginInterface.UiBuilder.OpenMainUi -= ToggleMainWindow;
         PluginInterface.UiBuilder.Draw -= windows.Draw;
+        PluginInterface.UiBuilder.Draw -= transferNotifications.Draw;
         windows.RemoveAllWindows();
     }
 }

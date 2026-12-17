@@ -16,13 +16,18 @@ public sealed partial class MainWindow
 {
     // La ventana de tintes avanzados, pegada al lado derecho de la principal y de su misma altura.
     // Se llama desde Draw (dentro de la ventana principal, para saber su posición y tamaño).
+    private float dyeTableRight; // hasta dónde llega el último botón de las filas (desde el borde de la ventana)
+
     private void DrawSideDyes()
     {
         if (sideDyes is not { } side) return;
         var pos = ImGui.GetWindowPos();
         var size = ImGui.GetWindowSize();
         ImGui.SetNextWindowPos(pos with { X = pos.X + size.X });
-        ImGui.SetNextWindowSize(new Vector2(420, size.Y));
+        // Ancho según lo que midió la tabla el cuadro anterior (con la escala de la interfaz, nada se corta).
+        var style = ImGui.GetStyle();
+        var width = Math.Max(420 * Scale, dyeTableRight + style.WindowPadding.X + style.ScrollbarSize + 4 * Scale);
+        ImGui.SetNextWindowSize(new Vector2(width, size.Y));
         var open = true;
         const ImGuiWindowFlags flags = ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoCollapse
             | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoDocking;
@@ -156,6 +161,7 @@ public sealed partial class MainWindow
         if (ImGuiComponents.IconButton(FontAwesomeIcon.UndoAlt))
             DyeAction(dresser.ResetAdvancedDyes(index, [row]), []);
         ImGui.EndDisabled();
+        dyeTableRight = Math.Max(dyeTableRight, ImGui.GetItemRectMax().X - ImGui.GetWindowPos().X + ImGui.GetScrollX());
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip("Reset this row to the item's own colors.");
 
         ImGui.PopID();
