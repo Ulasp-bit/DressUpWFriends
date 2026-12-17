@@ -30,7 +30,6 @@ public sealed class PenumbraIpc(IDalamudPluginInterface pi)
     private readonly GetModList getModList = new(pi);
     private readonly GetChangedItemAdapterList getChangedItems = new(pi);
     private readonly GetCollectionForObject getCollectionForObject = new(pi);
-    private readonly ResolveGameObjectPath resolveGameObjectPath = new(pi);
     private readonly GetCurrentModSettings getCurrentModSettings = new(pi);
     private readonly GetAvailableModSettings getAvailableModSettings = new(pi);
     private readonly SetTemporaryModSettingsPlayer setTemporaryModSettings = new(pi);
@@ -55,8 +54,6 @@ public sealed class PenumbraIpc(IDalamudPluginInterface pi)
     /// <summary>Lo pone en una carpeta de la lista de mods de Penumbra (solo para ordenar).</summary>
     public PenumbraApiEc SortInto(string modDirectory, string sortPath) => setModPath.Invoke(modDirectory, sortPath);
 
-    /// <summary>Qué archivo carga de verdad ese personaje para esa ruta del juego (para diagnosticar).</summary>
-    public string ResolveFor(string gamePath, int objectIndex) => resolveGameObjectPath.Invoke(gamePath, objectIndex);
 
     /// <summary>
     /// La colección asignada solo a ese personaje, o null. La compartida (Default, etc.) no sirve para

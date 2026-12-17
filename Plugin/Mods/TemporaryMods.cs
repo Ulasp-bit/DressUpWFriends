@@ -32,6 +32,8 @@ public sealed class TemporaryMods(Configuration config, Action save, PenumbraIpc
 
     public bool IsTemporary(string directory) => config.TemporaryMods.Contains(directory);
 
+    public bool HasAny => config.TemporaryMods.Count > 0;
+
     private static bool DeleteFolder(string root, string directory)
     {
         if (!ModBundle.IsSafeDirectory(directory) || string.IsNullOrEmpty(root)) return false;

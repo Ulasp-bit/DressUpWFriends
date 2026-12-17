@@ -90,6 +90,16 @@ public sealed class MainWindow : Window
     private byte dye2;
     private (string Text, bool IsError)? lastResult;
 
+    // "Save look": el mismo cuadro para el botón, al salir de la sesión y cuando tu pareja se va.
+    private enum SaveMode { Normal, Leaving, PartnerLeft }
+    private readonly LookSaver saver;
+    private readonly Dalamud.Plugin.Services.IPluginLog log;
+    private SaveMode saveMode;
+    private bool openSave;
+    private string saveName = "";
+    private bool saveMods = true;
+    private long transferPeak;
+
     public MainWindow(
         Func<IReadOnlyList<IpcStatus>> checkAll,
         GlamourerIpc glamourer,
@@ -102,7 +112,9 @@ public sealed class MainWindow : Window
         Func<ModCatalog?> mods,
         Action reloadMods,
         Func<int?> localPlayerIndex,
-        Func<int, nint> objectAddress) : base("DressUpWFriends###DressUpWFriendsMain")
+        Func<int, nint> objectAddress,
+        LookSaver saver,
+        Dalamud.Plugin.Services.IPluginLog log) : base("DressUpWFriends###DressUpWFriendsMain")
     {
         this.checkAll = checkAll;
         this.glamourer = glamourer;
@@ -116,6 +128,8 @@ public sealed class MainWindow : Window
         this.reloadMods = reloadMods;
         this.localPlayerIndex = localPlayerIndex;
         this.objectAddress = objectAddress;
+        this.saver = saver;
+        this.log = log;
         SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(640, 420), MaximumSize = new Vector2(1600, 1200) };
     }
 
@@ -130,7 +144,34 @@ public sealed class MainWindow : Window
     /// <summary>Al descargar el plugin: no dejar ninguna fila resaltada.</summary>
     public void Shutdown() => StopHighlight();
 
+    /// <summary>Para el log: qué acción hubo en el último cuadro lento (sin datos personales).</summary>
+    private string? lastAction;
+
     public override void Draw()
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        lastAction = null;
+        try { DrawWindow(watch); }
+        finally
+        {
+            // Un cuadro de más de 100 ms se nota en el juego: dejar en el log qué parte tardó.
+            if (watch.ElapsedMilliseconds > 100)
+                log.Information($"Slow window frame: {watch.ElapsedMilliseconds} ms ({string.Join(", ", frameParts.Select(p => $"{p.Name} {p.Ms} ms"))})" +
+                                (lastAction is null ? "." : $", after: {lastAction}"));
+            frameParts.Clear();
+        }
+    }
+
+    private readonly List<(string Name, long Ms)> frameParts = [];
+
+    private void Timed(string name, System.Diagnostics.Stopwatch watch, Action draw)
+    {
+        var start = watch.ElapsedMilliseconds;
+        draw();
+        frameParts.Add((name, watch.ElapsedMilliseconds - start));
+    }
+
+    private void DrawWindow(System.Diagnostics.Stopwatch watch)
     {
         hoveredRow = null;
         PartnerFrame();
@@ -142,15 +183,16 @@ public sealed class MainWindow : Window
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(6, 6));
         try
         {
-            DrawTabs();
-            DrawSideDyes();
-            DrawSideBody();
+            Timed("tabs", watch, DrawTabs);
+            Timed("side dyes", watch, DrawSideDyes);
+            Timed("side body", watch, DrawSideBody);
+            Timed("save", watch, DrawSaveLook);
         }
         finally
         {
             ImGui.PopStyleVar(3);
-            if (TargetIndex() is { } player) ApplyPendingDye(player);
-            UpdateHighlight();
+            Timed("dyes", watch, () => { if (TargetIndex() is { } player) ApplyPendingDye(player); });
+            Timed("highlight", watch, UpdateHighlight);
         }
     }
 
@@ -211,14 +253,11 @@ public sealed class MainWindow : Window
 
             // El cuerpo (Customize+), debajo de las prendas.
             ImGui.Separator();
-            var bodyStart = ImGui.GetCursorPos();
             if (ImGui.Selectable("Customize+###bodyShape", bodySelected))
             {
                 if (TargetIndex() is { } player) ApplyPendingDye(player, force: true);
                 bodySelected = true;
             }
-            ImGui.SetCursorPos(bodyStart with { X = bodyStart.X + 78 });
-            ImGui.TextColored(Grey, BodySummary());
         }
         ImGui.EndChild();
 
@@ -238,6 +277,14 @@ public sealed class MainWindow : Window
             ImGui.SetTooltip("Go back to exactly how you looked before your first change here.\nMods are only enabled temporarily.");
         ImGui.SameLine();
         if (ImGui.Button("Refresh")) RefreshWorn();
+        ImGui.SameLine();
+        ImGui.BeginDisabled(dressPartner);
+        if (ImGui.Button("Save look")) AskToSave(SaveMode.Normal);
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip(dressPartner
+                ? "Your partner saves their own look."
+                : "Save what you're wearing as a Glamourer design, with its mods and their options.");
         if (lastResult is { } r)
         {
             ImGui.SameLine();
@@ -324,13 +371,6 @@ public sealed class MainWindow : Window
 
     // ---------------------------------------------------------------- Body (Customize+)
 
-    private string BodySummary()
-    {
-        if (!dresser.HasBodyChanges) return "Your body";
-        var name = dresser.BodyProfileId is { } id ? bodyProfiles?.FirstOrDefault(p => p.Id == id).Name ?? "Profile" : "Your body";
-        return Math.Abs(dresser.BodyScale - 1f) < 0.001f ? name : $"{name}, {dresser.BodyScale * 100:0}%";
-    }
-
     /// <summary>
     /// El cuerpo con Customize+: uno de tus perfiles (o el tuyo) y el tamaño general, como perfil
     /// temporal. Tus perfiles guardados nunca se cambian; "Revert all changes" lo quita.
@@ -352,13 +392,14 @@ public sealed class MainWindow : Window
         // Perfil: combobox con buscador.
         var reloadWidth = ImGui.CalcTextSize("Reload").X + ImGui.GetStyle().FramePadding.X * 2 + ImGui.GetStyle().ItemSpacing.X;
         var chosen = dresser.BodyProfileId;
-        var preview = chosen is { } current ? bodyProfiles.FirstOrDefault(p => p.Id == current).Name ?? "Profile" : "Your own body";
+        var preview = chosen is { } current ? bodyProfiles.FirstOrDefault(p => p.Id == current).Name ?? "Profile" : "New template";
         ImGui.SetNextItemWidth(-reloadWidth);
         if (ImGui.BeginCombo("##bodyProfile", preview, ImGuiComboFlags.HeightLarge))
         {
             SearchBox("##bodySearch", "Search profiles...", ref bodySearch);
-            if (ImGui.Selectable("Your own body###bodyOwn", chosen is null))
+            if (ImGui.Selectable("New template###bodyOwn", chosen is null))
                 Report(dresser.SetBody(index, null, dresser.BodyScale));
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Start from the body you have now and change bones or size.");
             foreach (var (id, name) in bodyProfiles)
             {
                 if (bodySearch.Length > 0 && !name.Contains(bodySearch, StringComparison.OrdinalIgnoreCase)) continue;
@@ -1193,6 +1234,7 @@ public sealed class MainWindow : Window
 
     private void Report(ActionResult result)
     {
+        lastAction = result.Message;
         lastResult = (result.Message, result.IsError);
         RefreshWorn();
     }
@@ -1325,7 +1367,7 @@ public sealed class MainWindow : Window
         if (!link.Ready)
         {
             ImGui.TextColored(Grey, "Connecting to your friend...");
-            if (ImGui.Button("Leave")) link.Leave();
+            if (ImGui.Button("Leave")) LeaveSession();
             return;
         }
 
@@ -1335,10 +1377,103 @@ public sealed class MainWindow : Window
             : "Your partner is nearby.");
         var (waiting, bytes, sending, limit) = link.TransferStatus;
         if (limit) ImGui.TextColored(Red, "Your partner's mods passed the 2 GB limit for this session; some won't show.");
-        if (waiting > 0) ImGui.TextColored(Grey, $"Receiving mod files: {waiting} left ({bytes / (1024.0 * 1024):0.#} MB).");
+        // Barra de lo que falta por llegar (respecto al máximo pendiente de esta tanda).
+        transferPeak = waiting > 0 ? Math.Max(transferPeak, bytes) : 0;
+        if (waiting > 0)
+        {
+            ImGui.ProgressBar(transferPeak > 0 ? 1f - (float)bytes / transferPeak : 0f, new Vector2(-1, 0),
+                $"Receiving mod files: {waiting} left ({bytes / (1024.0 * 1024):0.#} MB)");
+        }
         if (sending > 0) ImGui.TextColored(Grey, $"Sending {sending} mod file(s) to your partner...");
-        if (ImGui.Button("Leave the session")) link.Leave();
+        if (ImGui.Button("Leave the session")) LeaveSession();
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Ends the session. What your partner put on you stays until you revert it.");
+    }
+
+    private void LeaveSession()
+    {
+        if (link.HasSomethingToSave) AskToSave(SaveMode.Leaving);
+        else link.Leave();
+    }
+
+    private void AskToSave(SaveMode mode)
+    {
+        saveMode = mode;
+        saveName = LookSaver.DefaultName();
+        saveMods = true;
+        openSave = true;
+    }
+
+    /// <summary>El cuadro de "Save look" (y su versión al salir de la sesión o cuando tu pareja se va).</summary>
+    private void DrawSaveLook()
+    {
+        if (link.OfferSave && !ImGui.IsPopupOpen("Save look###saveLook")) AskToSave(SaveMode.PartnerLeft);
+        if (openSave)
+        {
+            ImGui.OpenPopup("Save look###saveLook");
+            openSave = false;
+        }
+        ImGui.SetNextWindowSize(new Vector2(420, 0), ImGuiCond.Appearing);
+        if (!ImGui.BeginPopupModal("Save look###saveLook", ImGuiWindowFlags.AlwaysAutoResize)) return;
+        // El aviso de "tu pareja se fue" ya no aplica (p. ej. empezó otra sesión): no tocar los mods de la nueva.
+        if (saveMode == SaveMode.PartnerLeft && !link.OfferSave)
+        {
+            ImGui.CloseCurrentPopup();
+            ImGui.EndPopup();
+            return;
+        }
+
+        if (saveMode == SaveMode.Leaving) ImGui.TextWrapped("Save your look before leaving? The mods your partner sent are removed when the session ends.");
+        if (saveMode == SaveMode.PartnerLeft) ImGui.TextWrapped("Your partner left. Save your look before their mods are removed?");
+        ImGui.SetNextItemWidth(320);
+        ImGui.InputText("Name", ref saveName, 100);
+        ImGui.Checkbox("Include mods and their options", ref saveMods);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("The mods your partner sent that are in this look stay in your Penumbra.");
+        if (localDresser.CurrentBodyJson is { } bodyJson)
+        {
+            ImGui.Separator();
+            ImGui.TextWrapped("Customize+ doesn't let plugins save profiles. To keep your body, copy it and use Import in the Templates tab of Customize+.");
+            if (ImGui.Button("Copy body for Customize+"))
+            {
+                ImGui.SetClipboardText(BodyProfile.ToTemplateClipboard(bodyJson, saveName));
+                Report(new ActionResult("Body copied. In Customize+, go to Templates and press Import.", false));
+            }
+            ImGui.Separator();
+        }
+
+        var save = saveMode == SaveMode.Leaving ? "Save and leave" : "Save";
+        if (ImGui.Button(save))
+        {
+            if (localPlayerIndex() is { } me)
+            {
+                var result = saver.Save(me, saveName, saveMods);
+                Report(result);
+                if (!result.IsError)
+                {
+                    FinishSave();
+                    ImGui.CloseCurrentPopup();
+                }
+            }
+            else Report(new ActionResult("Log in to a character first.", true));
+        }
+        ImGui.SameLine();
+        if (saveMode != SaveMode.Normal && ImGui.Button(saveMode == SaveMode.Leaving ? "Leave without saving" : "Don't save"))
+        {
+            FinishSave();
+            ImGui.CloseCurrentPopup();
+        }
+        if (saveMode != SaveMode.PartnerLeft)
+        {
+            ImGui.SameLine();
+            if (ImGui.Button("Cancel")) ImGui.CloseCurrentPopup();
+        }
+        ImGui.EndPopup();
+    }
+
+    /// <summary>Después de guardar (o no): si era al salir, se sale; los mods sin guardar se borran.</summary>
+    private void FinishSave()
+    {
+        if (saveMode == SaveMode.Leaving) link.Leave();
+        if (saveMode == SaveMode.PartnerLeft) link.DiscardPartnerMods();
     }
 
     private void DrawMyPermissions()

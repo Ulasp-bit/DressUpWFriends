@@ -75,7 +75,7 @@ public sealed class Plugin : IDalamudPlugin
         });
 
         mainWindow = new MainWindow(CheckDependencies, glamourer, penumbra, customizePlus, dresser, link, new RemoteDresser(link, customizePlus), () => catalogs, () => modCatalog, ReloadMods, LocalPlayerIndex,
-            idx => Objects[idx]?.Address ?? 0);
+            idx => Objects[idx]?.Address ?? 0, new LookSaver(glamourer, penumbra, dresser, temporaryMods), Log);
         windows.AddWindow(mainWindow);
 
         PluginInterface.UiBuilder.Draw += windows.Draw;
@@ -128,6 +128,8 @@ public sealed class Plugin : IDalamudPlugin
         temporaryMods.RemoveLeftovers();
         try { link.Tick(); }
         catch (Exception e) { Log.Warning(e, "Partner session error."); }
+        // Tu pareja se fue y llevas cosas suyas: la ventana se abre para ofrecer guardar el look.
+        if (link.OfferSave && !mainWindow.IsOpen) mainWindow.IsOpen = true;
     }
 
     /// <summary>Tu personaje (solo en tu PC: el nombre nunca se manda, solo una etiqueta cifrada de la sesión).</summary>

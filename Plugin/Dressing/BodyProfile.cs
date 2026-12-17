@@ -17,6 +17,47 @@ public static class BodyProfile
     public const float MinScale = 0.5f;
     public const float MaxScale = 1.5f;
 
+    /// <summary>Versión de plantilla que importa Customize+ (Templates → Import, desde el portapapeles).</summary>
+    public const byte TemplateVersion = 7;
+
+    /// <summary>
+    /// El cuerpo como texto para "Import" en Customize+: base64 de gzip(versión + JSON de plantilla), el
+    /// mismo formato que su botón de exportar. Solo pasa los campos de cada hueso que C+ toma de un perfil.
+    /// </summary>
+    public static string ToTemplateClipboard(string profileJson, string name)
+    {
+        var bones = new JObject();
+        if (JObject.Parse(profileJson)["Bones"] is JObject source)
+            foreach (var (bone, value) in source)
+            {
+                if (value is not JObject b) continue;
+                var copy = new JObject();
+                foreach (var field in new[] { "Translation", "Rotation", "Scaling", "PropagateTranslation", "PropagateRotation", "PropagateScale" })
+                    if (b[field] is { } v) copy[field] = v.DeepClone();
+                bones[bone] = copy;
+            }
+        var now = DateTimeOffset.UtcNow;
+        var template = new JObject
+        {
+            ["Version"] = TemplateVersion,
+            ["UniqueId"] = Guid.NewGuid(),
+            ["CreationDate"] = now,
+            ["ModifiedDate"] = now,
+            ["Name"] = name,
+            ["Bones"] = bones,
+            ["IsWriteProtected"] = false,
+            ["Source"] = 0,
+        };
+        var json = System.Text.Encoding.UTF8.GetBytes(template.ToString(Newtonsoft.Json.Formatting.None));
+        using var output = new MemoryStream();
+        using (var zip = new System.IO.Compression.GZipStream(output, System.IO.Compression.CompressionMode.Compress))
+        {
+            zip.WriteByte(TemplateVersion);
+            zip.Write(json);
+        }
+        return Convert.ToBase64String(output.ToArray());
+    }
+
     public static float ClampScale(float scale) => float.IsNaN(scale) ? 1f : Math.Clamp(scale, MinScale, MaxScale);
 
     /// <param name="profileJson">El perfil base (de C+), o null para partir de cero. Si está roto, se ignora.</param>

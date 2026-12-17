@@ -70,4 +70,25 @@ public class BodyProfileTests
         var json = BodyProfile.WithOverallScale("""{"Bones":{"n_root":{"Scaling":{"X":1.2,"Y":1.2,"Z":1.2}}}}""", 1f);
         Assert.Equal(1.2f, JObject.Parse(json)["Bones"]!["n_root"]!["Scaling"]!["X"]!.Value<float>(), 3);
     }
+
+    [Fact]
+    public void Template_for_Customize_plus_import()
+    {
+        const string profile = """{"Bones":{"n_hara":{"Translation":{"X":0,"Y":0.1,"Z":0},"Rotation":{"X":0,"Y":0,"Z":0},"Scaling":{"X":1.5,"Y":1.5,"Z":1.5},"PropagateScale":true,"Extra":5}}}""";
+
+        var bytes = Convert.FromBase64String(BodyProfile.ToTemplateClipboard(profile, "Look"));
+        using var zip = new System.IO.Compression.GZipStream(new MemoryStream(bytes), System.IO.Compression.CompressionMode.Decompress);
+        using var data = new MemoryStream();
+        zip.CopyTo(data);
+        var raw = data.ToArray();
+
+        Assert.Equal(BodyProfile.TemplateVersion, raw[0]);
+        var template = JObject.Parse(System.Text.Encoding.UTF8.GetString(raw, 1, raw.Length - 1));
+        Assert.Equal(7, (int)template["Version"]!);
+        Assert.Equal("Look", (string?)template["Name"]);
+        var bone = (JObject)template["Bones"]!["n_hara"]!;
+        Assert.Equal(1.5f, bone["Scaling"]!["Y"]!.Value<float>(), 3);
+        Assert.True((bool)bone["PropagateScale"]!);
+        Assert.Null(bone["Extra"]);
+    }
 }

@@ -30,6 +30,7 @@ public sealed class GlamourerIpc(IDalamudPluginInterface pi)
     private readonly SetItem setItem = new(pi);
     private readonly RevertState revertState = new(pi);
     private readonly RevertStateName revertStateName = new(pi);
+    private readonly AddDesign addDesign = new(pi);
 
     public IpcStatus Check()
     {
@@ -75,6 +76,20 @@ public sealed class GlamourerIpc(IDalamudPluginInterface pi)
 
     public GlamourerApiEc Dress(int objectIndex, EquipSlot slot, ulong itemId, byte dye1, byte dye2) =>
         setItem.Invoke(objectIndex, slot.ToGlamourer(), itemId, [dye1, dye2], Key, DressFlags);
+
+    /// <summary>Estado actual como JSON (para armar un diseño), o null si falla.</summary>
+    public JObject? GetStateJson(int objectIndex)
+    {
+        var (ec, state) = getState.Invoke(objectIndex, Key);
+        return ec == GlamourerApiEc.Success ? state : null;
+    }
+
+    /// <summary>Crea un diseño nuevo en Glamourer (se guarda en su lista).</summary>
+    public (GlamourerApiEc Result, Guid Id) CreateDesign(JObject design, string name)
+    {
+        var ec = addDesign.Invoke(design.ToString(Newtonsoft.Json.Formatting.None), name, out var id);
+        return (ec, id);
+    }
 
     /// <summary>Estado completo actual (lo mismo que copia Glamourer al portapapeles), o null si falla.</summary>
     public string? CaptureState(int objectIndex)
