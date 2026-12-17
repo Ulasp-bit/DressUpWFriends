@@ -14,7 +14,7 @@ namespace DressUpWFriends.Plugin.Windows;
 
 public sealed partial class MainWindow
 {
-    /// <summary>Cosas de la pareja que pasan cada frame: sus respuestas, refrescar su look y volver a "tú" si se cortó.</summary>
+    // Cosas de la pareja que pasan cada frame: sus respuestas, refrescar su look y volver a "tú" si se cortó.
     private void PartnerFrame()
     {
         while (link.TryTakeResult(out var result)) lastResult = (result.Text, result.IsError, null);
@@ -64,7 +64,7 @@ public sealed partial class MainWindow
         DrawMyPermissions();
     }
 
-    /// <summary>Recuadro con borde (las "tarjetas" de la página). Su alto se da en líneas de controles.</summary>
+    // Recuadro con borde (las "tarjetas" de la página). Su alto se da en líneas de controles.
     private static bool BeginCard(string id, float lines)
     {
         var height = ImGui.GetFrameHeightWithSpacing() * lines + ImGui.GetStyle().WindowPadding.Y * 2;
@@ -194,7 +194,7 @@ public sealed partial class MainWindow
         Wrapped(Grey, "Everything is temporary: \"Revert all changes\" always takes you back.");
     }
 
-    /// <summary>Un permiso: su nombre y el interruptor Off/On. Devuelve true si cambió.</summary>
+    // Un permiso: su nombre y el interruptor Off/On. Devuelve true si cambió.
     private static bool PermissionCell(string label, ref bool on, string? tooltip)
     {
         ImGui.TableNextColumn();

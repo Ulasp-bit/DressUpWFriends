@@ -4,22 +4,20 @@ using Newtonsoft.Json.Linq;
 
 namespace DressUpWFriends.Plugin.Dressing;
 
-/// <summary>Posición, rotación (grados) y escala de un hueso, como en el editor de Customize+.</summary>
+// Posición, rotación (grados) y escala de un hueso, como en el editor de Customize+.
 public readonly record struct BoneTransform(Vector3 Translation, Vector3 Rotation, Vector3 Scaling)
 {
     public static readonly BoneTransform Identity = new(Vector3.Zero, Vector3.Zero, Vector3.One);
 
-    /// <summary>El mismo cambio para el hueso del otro lado (igual que la "reflexión estándar" de C+).</summary>
+    // El mismo cambio para el hueso del otro lado (igual que la "reflexión estándar" de C+).
     public BoneTransform Reflected() => new(
         Translation with { Z = -Translation.Z },
         new Vector3(-Rotation.X, -Rotation.Y, Rotation.Z),
         Scaling);
 }
 
-/// <summary>
-/// Un cuerpo en edición: parte de un perfil de C+ (el "base") y se le cambian huesos. Guarda el JSON
-/// de cada hueso entero, así los campos que no editamos (ChildScaling, etc.) se conservan.
-/// </summary>
+// Un cuerpo en edición: parte de un perfil de C+ (el "base") y se le cambian huesos. Guarda el JSON
+// de cada hueso entero, así los campos que no editamos (ChildScaling, etc.) se conservan.
 public sealed class BodyEdit
 {
     private readonly Dictionary<string, JObject> original;
@@ -55,7 +53,7 @@ public sealed class BodyEdit
         if (mirror && BoneCatalog.Get(bone).Mirror is { } other) Write(other, value.Reflected());
     }
 
-    /// <summary>Devuelve el hueso (y su espejo) al valor del perfil base; si no estaba en él, lo quita.</summary>
+    // Devuelve el hueso (y su espejo) al valor del perfil base; si no estaba en él, lo quita.
     public void Reset(string bone, bool mirror)
     {
         ResetOne(bone);

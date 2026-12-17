@@ -4,10 +4,8 @@ using Microsoft.AspNetCore.SignalR;
 
 namespace DressUpWFriends.Relay.Tests;
 
-/// <summary>
-/// En SignalR el nombre de cada método del hub es el nombre del método C#, así que el compilador
-/// no puede atarlo a <see cref="Protocol.Methods"/>. Estas pruebas lo garantizan.
-/// </summary>
+// En SignalR el nombre de cada método del hub es el nombre del método C#, así que el compilador
+// no puede atarlo a Protocol.Methods. Estas pruebas lo garantizan.
 public class ProtocolContractTests
 {
     private static readonly string[] HubMethods = typeof(RelayHub)

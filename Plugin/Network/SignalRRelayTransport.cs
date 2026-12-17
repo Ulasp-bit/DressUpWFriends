@@ -4,24 +4,22 @@ using Microsoft.AspNetCore.SignalR.Client;
 
 namespace DressUpWFriends.Plugin.Network;
 
-/// <summary>
-/// La conexión real con el relay (SignalR sobre HTTPS). Solo traduce: los nombres de métodos y
-/// eventos salen de <see cref="Protocol"/>, el contrato compartido con el servidor.
-/// </summary>
-/// <summary>Envío de archivos por el relay: se ofrecen por el hub y el contenido va por HTTP (PUT/GET).</summary>
+// La conexión real con el relay (SignalR sobre HTTPS). Solo traduce: los nombres de métodos y
+// eventos salen de Protocol, el contrato compartido con el servidor.
+// Envío de archivos por el relay: se ofrecen por el hub y el contenido va por HTTP (PUT/GET).
 public interface IBlobTransport
 {
-    /// <summary>(transferId, hash anunciado, tamaño) — la pareja ofrece un archivo.</summary>
+    // (transferId, hash anunciado, tamaño) — la pareja ofrece un archivo.
     event Action<string, string, long>? BlobOffered;
-    /// <summary>(transferId, token de subida) — la pareja aceptó tu archivo.</summary>
+    // (transferId, token de subida) — la pareja aceptó tu archivo.
     event Action<string, string>? BlobAccepted;
 
     Task<string> OfferBlobAsync(string hash, long size);
     Task<string> AcceptBlobAsync(string transferId);
     Task DeclineBlobAsync(string transferId);
-    /// <summary>Sube <paramref name="size"/> bytes; <paramref name="write"/> los escribe en el stream de la petición.</summary>
+    // Sube size bytes; write los escribe en el stream de la petición.
     Task UploadAsync(string transferId, string token, long size, Func<Stream, Task> write, CancellationToken ct);
-    /// <summary>Descarga; <paramref name="read"/> recibe el stream de la respuesta.</summary>
+    // Descarga; read recibe el stream de la respuesta.
     Task DownloadAsync(string transferId, string token, Func<Stream, Task> read, CancellationToken ct);
 }
 
@@ -62,8 +60,8 @@ public sealed class SignalRRelayTransport : IRelayTransport, IBlobTransport, IAs
     public event Action<string, string, long>? BlobOffered;
     public event Action<string, string>? BlobAccepted;
 
-    /// Carga y compila las piezas de SignalR sin conectarse a nada (se llama al cargar el plugin, en segundo plano),
-    /// para que "Create a code" no congele la pantalla la primera vez.
+    // Carga y compila las piezas de SignalR sin conectarse a nada (se llama al cargar el plugin, en segundo plano),
+    // para que "Create a code" no congele la pantalla la primera vez.
     public static void WarmUp()
     {
         var connection = new HubConnectionBuilder().WithUrl(new Uri("https://localhost/")).Build();
@@ -122,7 +120,7 @@ public sealed class SignalRRelayTransport : IRelayTransport, IBlobTransport, IAs
 
     private Uri BlobUri(string transferId) => new(relay, Protocol.BlobPath(Uri.EscapeDataString(transferId)));
 
-    /// <summary>Contenido HTTP que se escribe mientras se envía (no se guarda entero en memoria).</summary>
+    // Contenido HTTP que se escribe mientras se envía (no se guarda entero en memoria).
     private sealed class PushContent(Func<Stream, Task> write, long size) : HttpContent
     {
         protected override Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context) => write(stream);

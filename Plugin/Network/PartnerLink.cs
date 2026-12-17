@@ -7,10 +7,10 @@ using Newtonsoft.Json.Linq;
 
 namespace DressUpWFriends.Plugin.Network;
 
-/// <summary>Un jugador cercano (solo se usa en tu PC, para encontrar a tu pareja).</summary>
+// Un jugador cercano (solo se usa en tu PC, para encontrar a tu pareja).
 public readonly record struct NearbyPlayer(int Index, nint Address, string Name, ushort WorldId);
 
-/// <summary>Lo que tu pareja lleva puesto, según ella (lo que se refleja en tu pantalla).</summary>
+// Lo que tu pareja lleva puesto, según ella (lo que se refleja en tu pantalla).
 public sealed record PartnerLook(string? Glamour, string? Body, IReadOnlyCollection<string> ActiveMods, bool HasChanges,
     IReadOnlyList<ModPack> Packs)
 {
@@ -18,19 +18,16 @@ public sealed record PartnerLook(string? Glamour, string? Body, IReadOnlyCollect
     public static PartnerLook Empty { get; } = new(null, null, [], false, []);
 }
 
-/// <summary>
-/// Todo lo de la sesión con la pareja, en el hilo del juego (se llama a <see cref="Tick"/> cada frame).
-///
-/// Orden de las cosas:
-/// 1. Se emparejan con el código y el canal queda cifrado (<see cref="PartnerSession"/>).
-/// 2. Con el canal cifrado listo, cada lado se confirma solo (ya no se comparan códigos a mano: el
-///    código de unión es secreto entre los dos y el relay es nuestro). Hasta entonces no se manda
-///    nada sobre ti (ni tu etiqueta de identidad, ni tu look) y no se aceptan órdenes.
-/// 3. Con los dos confirmados: cada uno manda su etiqueta (para que el otro lo encuentre cerca sin
-///    saber su nombre), sus permisos y su look. Cada uno refleja al otro en su pantalla.
-/// 4. Las órdenes de la pareja se ejecutan solo si tus permisos lo permiten.
-/// Al terminar, se quita el reflejo de tu pantalla.
-/// </summary>
+// Todo lo de la sesión con la pareja, en el hilo del juego (se llama a Tick cada frame).
+// Orden de las cosas:
+// 1. Se emparejan con el código y el canal queda cifrado (PartnerSession).
+// 2. Con el canal cifrado listo, cada lado se confirma solo (ya no se comparan códigos a mano: el
+// código de unión es secreto entre los dos y el relay es nuestro). Hasta entonces no se manda
+// nada sobre ti (ni tu etiqueta de identidad, ni tu look) y no se aceptan órdenes.
+// 3. Con los dos confirmados: cada uno manda su etiqueta (para que el otro lo encuentre cerca sin
+// saber su nombre), sus permisos y su look. Cada uno refleja al otro en su pantalla.
+// 4. Las órdenes de la pareja se ejecutan solo si tus permisos lo permiten.
+// Al terminar, se quita el reflejo de tu pantalla.
 public sealed class PartnerLink : IDisposable
 {
     private static readonly TimeSpan LookInterval = TimeSpan.FromMilliseconds(500);
@@ -58,7 +55,7 @@ public sealed class PartnerLink : IDisposable
     private string? lastSentLook;
     private DateTime nextLook, nextSearch, nextBody;
 
-    /// <summary>Mods recién montados: a los 2 s se revisa en el log qué archivo carga el juego de verdad.</summary>
+    // Mods recién montados: a los 2 s se revisa en el log qué archivo carga el juego de verdad.
     private BodyOp? pendingBody;
     private bool mirrorDirty;
     private (int Index, nint Address, string Name)? mirroredOn;
@@ -108,24 +105,24 @@ public sealed class PartnerLink : IDisposable
     public string? Notice => session?.Notice ?? setupError;
     private string? setupError;
 
-    /// <summary>Tú confirmaste que los códigos coinciden.</summary>
+    // Tú confirmaste que los códigos coinciden.
     public bool Confirmed { get; private set; }
 
-    /// <summary>Los dos confirmaron: ya se puede vestir.</summary>
+    // Los dos confirmaron: ya se puede vestir.
     public bool Ready => State == SessionState.Connected && Confirmed && partnerConfirmed;
 
-    /// <summary>Qué te deja cambiarle tu pareja.</summary>
+    // Qué te deja cambiarle tu pareja.
     public Permissions PartnerAllows { get; private set; } = Permissions.None;
 
-    /// <summary>Lo que tu pareja lleva puesto, según ella.</summary>
+    // Lo que tu pareja lleva puesto, según ella.
     public PartnerLook PartnerLook { get; private set; } = PartnerLook.Empty;
 
-    /// <summary>Tu pareja en tu pantalla (índice en la tabla de objetos), o null si no está cerca.</summary>
+    // Tu pareja en tu pantalla (índice en la tabla de objetos), o null si no está cerca.
     public int? PartnerIndex => partner?.Index;
 
     public Permissions MyPermissions => config.AllowPartner;
 
-    /// <summary>Dirección del relay (se guarda en la configuración).</summary>
+    // Dirección del relay (se guarda en la configuración).
     public string RelayAddress
     {
         get => config.RelayAddress;
@@ -136,7 +133,7 @@ public sealed class PartnerLink : IDisposable
         }
     }
 
-    /// <summary>Carpeta de Penumbra para los mods que te mandan (limpia, se guarda en la configuración).</summary>
+    // Carpeta de Penumbra para los mods que te mandan (limpia, se guarda en la configuración).
     public string PenumbraFolder
     {
         get => Mods.PenumbraFolder.Clean(config.PenumbraFolder);
@@ -161,7 +158,7 @@ public sealed class PartnerLink : IDisposable
         });
     }
 
-    /// <summary>Te anuncias a tu pareja (se llama solo en cuanto el canal cifrado está listo).</summary>
+    // Te anuncias a tu pareja (se llama solo en cuanto el canal cifrado está listo).
     private void Confirm()
     {
         if (State != SessionState.Connected || Confirmed || localPlayer() is not { } me) return;
@@ -178,7 +175,7 @@ public sealed class PartnerLink : IDisposable
         if (Confirmed && State == SessionState.Connected) Send("allow", permissions.ToJson());
     }
 
-    /// <summary>Manda una orden a la pareja (el RemoteDresser la arma). Los cambios de cuerpo se agrupan.</summary>
+    // Manda una orden a la pareja (el RemoteDresser la arma). Los cambios de cuerpo se agrupan.
     public ActionResult SendOp(PartnerOp op)
     {
         if (!Ready) return new ActionResult("You're not connected to your partner.", true);
@@ -194,11 +191,9 @@ public sealed class PartnerLink : IDisposable
         return new ActionResult("Sent to your partner.", false);
     }
 
-    /// <summary>
-    /// Manda un mod tuyo a la pareja. La primera vez en la sesión va entero: se calcula (en otro hilo) la
-    /// lista de sus archivos, la orden sale con ella y tu pareja lo instala en su Penumbra. Después, como ya
-    /// lo tiene, solo viaja la orden (prenda y opciones).
-    /// </summary>
+    // Manda un mod tuyo a la pareja. La primera vez en la sesión va entero: se calcula (en otro hilo) la
+    // lista de sus archivos, la orden sale con ella y tu pareja lo instala en su Penumbra. Después, como ya
+    // lo tiene, solo viaja la orden (prenda y opciones).
     public ActionResult SendMod(ModOp op)
     {
         if (!Ready) return new ActionResult("You're not connected to your partner.", true);
@@ -229,7 +224,7 @@ public sealed class PartnerLink : IDisposable
         return new ActionResult($"Preparing \"{op.Name}\" for your partner...", false);
     }
 
-    /// <summary>Lo que falta por recibir y lo que se está mandando, para mostrarlo.</summary>
+    // Lo que falta por recibir y lo que se está mandando, para mostrarlo.
     public (int Files, long Bytes, int Sending, bool LimitReached) TransferStatus =>
         transfers is { } t ? (t.Pending.Files, t.Pending.Bytes, t.Uploading, t.LimitReached) : (0, 0, 0, false);
 
@@ -238,7 +233,7 @@ public sealed class PartnerLink : IDisposable
             ? selection.ToSettings()
             : new Dictionary<string, IReadOnlyList<string>>();
 
-    /// <summary>Lo que respondió la pareja a tus órdenes, para mostrarlo.</summary>
+    // Lo que respondió la pareja a tus órdenes, para mostrarlo.
     public bool TryTakeResult(out (string Text, bool IsError) result) => results.TryDequeue(out result);
 
     public void Tick()
@@ -349,7 +344,7 @@ public sealed class PartnerLink : IDisposable
         }
     }
 
-    /// <summary>Una orden de la pareja: se valida, se comprueba el permiso y se aplica en ti.</summary>
+    // Una orden de la pareja: se valida, se comprueba el permiso y se aplica en ti.
     private void RunOp(JObject data)
     {
         var op = PartnerOpCodec.Decode(data);
@@ -421,10 +416,8 @@ public sealed class PartnerLink : IDisposable
         nextLook = DateTime.MinValue; // que vea el cambio cuanto antes
     }
 
-    /// <summary>
-    /// Un cambio de tu pareja ya hecho: tú ves el mensaje tal cual ("... from your partner") y tu pareja
-    /// uno escrito para ella. Los errores le llegan con el aviso de que pasaron de tu lado.
-    /// </summary>
+    // Un cambio de tu pareja ya hecho: tú ves el mensaje tal cual ("... from your partner") y tu pareja
+    // uno escrito para ella. Los errores le llegan con el aviso de que pasaron de tu lado.
     private void Done(ActionResult result, string forPartner)
     {
         Tell(result.Message, result.IsError);
@@ -433,7 +426,7 @@ public sealed class PartnerLink : IDisposable
         else Reply(forPartner, false);
     }
 
-    /// <summary>Un mensaje para tu propia ventana.</summary>
+    // Un mensaje para tu propia ventana.
     private void Tell(string text, bool error)
     {
         results.Enqueue((text, error));
@@ -442,7 +435,7 @@ public sealed class PartnerLink : IDisposable
 
     private void Reply(string text, bool error) => Send("result", new JObject { ["text"] = text, ["error"] = error });
 
-    /// <summary>Le manda a la pareja cómo te ves ahora (solo si cambió).</summary>
+    // Le manda a la pareja cómo te ves ahora (solo si cambió).
     private void SendLookIfChanged()
     {
         if (localPlayer() is not { } me) return;
@@ -490,7 +483,7 @@ public sealed class PartnerLink : IDisposable
             packs);
     }
 
-    /// <summary>Busca a la pareja entre los jugadores cercanos comparando etiquetas (nunca nombres por la red).</summary>
+    // Busca a la pareja entre los jugadores cercanos comparando etiquetas (nunca nombres por la red).
     private void FindPartner()
     {
         if (partnerTag is null || session is null) return;
@@ -507,7 +500,7 @@ public sealed class PartnerLink : IDisposable
         partner = found;
     }
 
-    /// <summary>En tu pantalla, pone en tu pareja el look que ella ve.</summary>
+    // En tu pantalla, pone en tu pareja el look que ella ve.
     private void ApplyMirror()
     {
         mirrorDirty = false;
@@ -560,20 +553,18 @@ public sealed class PartnerLink : IDisposable
         mirroredBodyJson = null;
     }
 
-    /// <summary>Termina todo lo de la pareja: quita el reflejo y olvida lo que se sabía de ella.</summary>
-    /// <summary>
-    /// Tu pareja se fue (o se cortó) y llevas cosas suyas: antes de borrar sus mods, la ventana te ofrece
-    /// guardar el look. Responde con <see cref="DiscardPartnerMods"/> (después de guardar o no).
-    /// </summary>
+    // Termina todo lo de la pareja: quita el reflejo y olvida lo que se sabía de ella.
+    // Tu pareja se fue (o se cortó) y llevas cosas suyas: antes de borrar sus mods, la ventana te ofrece
+    // guardar el look. Responde con DiscardPartnerMods (después de guardar o no).
     public bool OfferSave { get; private set; }
 
-    /// <summary>¿Hay algo que guardar? (cambios tuyos o mods que te mandó tu pareja.)</summary>
-    /// <summary>Si al terminar la sesión se pregunta por guardar el look (ajuste).</summary>
+    // ¿Hay algo que guardar? (cambios tuyos o mods que te mandó tu pareja.)
+    // Si al terminar la sesión se pregunta por guardar el look (ajuste).
     public bool AskToSaveOnEnd => config.AskToSaveOnEnd;
 
     public bool HasSomethingToSave => dresser.HasChanges || temporaryMods.HasAny;
 
-    /// <summary>Borra los mods que te mandó tu pareja y no guardaste.</summary>
+    // Borra los mods que te mandó tu pareja y no guardaste.
     public void DiscardPartnerMods()
     {
         OfferSave = false;
@@ -643,7 +634,7 @@ public sealed class PartnerLink : IDisposable
         if (arrived) packsDirty = true;
     }
 
-    /// <summary>Un mod que te está mandando tu pareja, por pasos: lista → ¿ya lo tienes? → descargar → instalar.</summary>
+    // Un mod que te está mandando tu pareja, por pasos: lista → ¿ya lo tienes? → descargar → instalar.
     private sealed class Incoming(ModOp op, BundleRef reference)
     {
         public ModOp Op = op;                 // lo último que pidió tu pareja con ese mod
@@ -655,10 +646,8 @@ public sealed class PartnerLink : IDisposable
         public string? TempFolder;            // donde se arma (anotada como temporal mientras se copia)
     }
 
-    /// <summary>
-    /// Copias a Penumbra que seguían en curso cuando terminó la sesión: al acabar, se borran (nadie las
-    /// pidió guardar). Se revisan aunque ya no haya sesión.
-    /// </summary>
+    // Copias a Penumbra que seguían en curso cuando terminó la sesión: al acabar, se borran (nadie las
+    // pidió guardar). Se revisan aunque ya no haya sesión.
     private readonly List<(Task<(string Directory, bool Created)> Install, string TempFolder)> abandonedInstalls = [];
 
     private void TickAbandonedInstalls()
@@ -764,7 +753,7 @@ public sealed class PartnerLink : IDisposable
         Reply($"On your partner's side: {message}", true);
     }
 
-    /// <summary>El mod ya está en tu carpeta de Penumbra: se registra (en la carpeta DressUpWFriends) y te lo pones.</summary>
+    // El mod ya está en tu carpeta de Penumbra: se registra (en la carpeta DressUpWFriends) y te lo pones.
     private void FinishIncoming(string directory, Incoming mod, string installedAs, bool isNew)
     {
         incoming.Remove(directory);
@@ -793,7 +782,7 @@ public sealed class PartnerLink : IDisposable
         nextLook = DateTime.MinValue;
     }
 
-    /// <summary>Mueve los mods recién instalados a la carpeta DressUpWFriends de la lista de Penumbra (reintenta).</summary>
+    // Mueve los mods recién instalados a la carpeta DressUpWFriends de la lista de Penumbra (reintenta).
     private void SortNewMods(DateTime now)
     {
         if (pendingSorts.Count == 0 || now < nextSort) return;
@@ -813,10 +802,10 @@ public sealed class PartnerLink : IDisposable
         }
     }
 
-    /// <summary>La carpeta de la lista de Penumbra donde quedan los mods que te mandan (de los ajustes).</summary>
+    // La carpeta de la lista de Penumbra donde quedan los mods que te mandan (de los ajustes).
     private string SortFolder => PenumbraFolder;
 
-    /// <summary>Los mods que llevas puestos con nuestro plugin, como paquetes (para que tu pareja los vea).</summary>
+    // Los mods que llevas puestos con nuestro plugin, como paquetes (para que tu pareja los vea).
     private IEnumerable<ModPack> MyPacks()
     {
         var packs = new Dictionary<string, ModPack>();
@@ -846,7 +835,7 @@ public sealed class PartnerLink : IDisposable
 
     private static string MirrorTag(string directory) => $"DressUpWFriends partner: {directory}";
 
-    /// <summary>En tu pantalla, monta en tu pareja los archivos de los mods que lleva (pide los que falten).</summary>
+    // En tu pantalla, monta en tu pareja los archivos de los mods que lleva (pide los que falten).
     private void MirrorPacks(NearbyPlayer p)
     {
         Guid? collection;

@@ -5,10 +5,8 @@ using Newtonsoft.Json.Linq;
 
 namespace DressUpWFriends.Plugin.Tests;
 
-/// <summary>
-/// Contra el relay de verdad, por internet. Solo corre si se define la variable de entorno
-/// DUWF_LIVE_RELAY=1 (así las pruebas normales nunca se conectan a un servidor real).
-/// </summary>
+// Contra el relay de verdad, por internet. Solo corre si se define la variable de entorno
+// DUWF_LIVE_RELAY=1 (así las pruebas normales nunca se conectan a un servidor real).
 public class LiveRelayTests
 {
     [Fact]

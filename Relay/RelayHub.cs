@@ -3,21 +3,17 @@ using Microsoft.AspNetCore.SignalR;
 
 namespace DressUpWFriends.Relay;
 
-/// <summary>
-/// Los métodos que el plugin llama por SignalR. Cada jugador conectado tiene un ConnectionId
-/// aleatorio; el hub solo reenvía cosas a la pareja de quien llama, nunca a nadie más.
-///
-/// Privacidad: el relay no recibe nombres, mundos ni ubicación. Los plugins se presentan entre
-/// ellos dentro de sus mensajes (que van cifrados de extremo a extremo), así que el relay
-/// no puede saber quién juega con quién.
-///
-/// Eventos que el servidor manda al plugin:
-///   Paired()                               — ya están emparejados
-///   Message(kind, payload)                 — mensaje de la pareja (opaco para el relay)
-///   BlobOffered(transferId, hash, size)    — la pareja quiere mandarte un archivo
-///   BlobAccepted(transferId, uploadToken)  — tu pareja aceptó tu archivo: súbelo con ese token
-///   PeerLeft(reason)                       — "left" o "disconnected"
-/// </summary>
+// Los métodos que el plugin llama por SignalR. Cada jugador conectado tiene un ConnectionId
+// aleatorio; el hub solo reenvía cosas a la pareja de quien llama, nunca a nadie más.
+// Privacidad: el relay no recibe nombres, mundos ni ubicación. Los plugins se presentan entre
+// ellos dentro de sus mensajes (que van cifrados de extremo a extremo), así que el relay
+// no puede saber quién juega con quién.
+// Eventos que el servidor manda al plugin:
+// Paired()                               — ya están emparejados
+// Message(kind, payload)                 — mensaje de la pareja (opaco para el relay)
+// BlobOffered(transferId, hash, size)    — la pareja quiere mandarte un archivo
+// BlobAccepted(transferId, uploadToken)  — tu pareja aceptó tu archivo: súbelo con ese token
+// PeerLeft(reason)                       — "left" o "disconnected"
 public sealed class RelayHub(SessionRegistry sessions, TransferRegistry transfers, ConnectionLimiter limiter) : Hub
 {
     private const string ClientKeyItem = "clientKey";
@@ -47,7 +43,7 @@ public sealed class RelayHub(SessionRegistry sessions, TransferRegistry transfer
         await Clients.Caller.SendAsync(Protocol.Events.Paired);
     }
 
-    /// <summary>Reenvía un mensaje a la pareja. El relay no lo lee ni lo guarda.</summary>
+    // Reenvía un mensaje a la pareja. El relay no lo lee ni lo guarda.
     public Task Send(string kind, string payload)
     {
         kind = (kind ?? "").Trim();
@@ -64,7 +60,7 @@ public sealed class RelayHub(SessionRegistry sessions, TransferRegistry transfer
         return transfer.Id;
     }
 
-    /// <summary>El receptor acepta. Recibe su token de descarga; el emisor recibe el de subida.</summary>
+    // El receptor acepta. Recibe su token de descarga; el emisor recibe el de subida.
     public async Task<string> AcceptBlob(string transferId)
     {
         RequirePartner();
@@ -99,7 +95,7 @@ public sealed class RelayHub(SessionRegistry sessions, TransferRegistry transfer
     private string RequirePartner() =>
         sessions.PartnerOf(Me) ?? throw new HubException("You are not paired with anyone.");
 
-    /// <summary>La IP real del cliente (Caddy la pasa en X-Forwarded-For). Solo se usa para límites en memoria.</summary>
+    // La IP real del cliente (Caddy la pasa en X-Forwarded-For). Solo se usa para límites en memoria.
     private static string ClientKeyOf(HubCallerContext context) =>
         context.GetHttpContext()?.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 }

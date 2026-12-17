@@ -9,10 +9,8 @@ using DressUpWFriends.Plugin.Network;
 
 namespace DressUpWFriends.Plugin.Windows;
 
-/// <summary>
-/// Marco de la ventana: barra de arriba con las tres páginas (Glamour, Customize+, Partner), a quién
-/// vistes y los chips de sesión y plugins. Debajo, la página elegida.
-/// </summary>
+// Marco de la ventana: barra de arriba con las tres páginas (Glamour, Customize+, Partner), a quién
+// vistes y los chips de sesión y plugins. Debajo, la página elegida.
 public sealed partial class MainWindow
 {
     private enum Page { Glamour, Body, Partner }
@@ -20,7 +18,7 @@ public sealed partial class MainWindow
     private Page page = Page.Glamour;
     private bool statusShownThisOpen;   // el detalle de plugins se abre solo una vez por apertura si falta algo
 
-    /// <summary>En la página de Customize+ se edita el cuerpo; en las demás, la ropa.</summary>
+    // En la página de Customize+ se edita el cuerpo; en las demás, la ropa.
     private bool bodySelected => page == Page.Body;
 
     private static float Scale => ImGuiHelpers.GlobalScale;
@@ -83,7 +81,7 @@ public sealed partial class MainWindow
 
     private static float NavHeight => 36 * Scale;
 
-    /// <summary>Botón de página: icono + nombre; el elegido va en violeta con una línea debajo.</summary>
+    // Botón de página: icono + nombre; el elegido va en violeta con una línea debajo.
     private void NavButton(Page target, FontAwesomeIcon icon, string label)
     {
         var selected = page == target;
@@ -128,7 +126,7 @@ public sealed partial class MainWindow
         return width;
     }
 
-    /// <summary>Texto de color que se ajusta al ancho (para que nada se corte).</summary>
+    // Texto de color que se ajusta al ancho (para que nada se corte).
     private static void Wrapped(Vector4 color, string text)
     {
         ImGui.PushStyleColor(ImGuiCol.Text, color);
@@ -162,10 +160,8 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>
-    /// Una fila por espacio: el icono de la prenda (el del juego), su nombre y, debajo, el espacio y
-    /// los tintes. Sin prenda, un cuadro con el icono del espacio.
-    /// </summary>
+    // Una fila por espacio: el icono de la prenda (el del juego), su nombre y, debajo, el espacio y
+    // los tintes. Sin prenda, un cuadro con el icono del espacio.
     private bool SlotRow(EquipSlot slot, CatalogItem? item, WornItem worn, DyeCatalog dyes, bool selected)
     {
         var size = SlotIconSize;
@@ -210,7 +206,7 @@ public sealed partial class MainWindow
         return clicked;
     }
 
-    /// <summary>El icono de la prenda tal como lo muestra el juego; si no hay, el icono del espacio en un cuadro.</summary>
+    // El icono de la prenda tal como lo muestra el juego; si no hay, el icono del espacio en un cuadro.
     private void DrawItemIcon(CatalogItem? item, EquipSlot slot, float size)
     {
         if (item is { Icon: > 0 } && textures.GetFromGameIcon(new GameIconLookup(item.Icon)).TryGetWrap(out var wrap, out _))
@@ -231,7 +227,7 @@ public sealed partial class MainWindow
         ImGui.Dummy(new Vector2(size));
     }
 
-    /// <summary>Recorta un texto con "..." para que quepa en el ancho dado.</summary>
+    // Recorta un texto con "..." para que quepa en el ancho dado.
     private static string Fit(string text, float width)
     {
         if (ImGui.CalcTextSize(text).X <= width) return text;

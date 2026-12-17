@@ -2,12 +2,10 @@ using System.Collections.Concurrent;
 
 namespace DressUpWFriends.Plugin.Mods;
 
-/// <summary>
-/// Los archivos de mods por su hash. Hay dos fuentes:
-/// - la caché: archivos que te mandó tu pareja (en la carpeta de configuración del plugin);
-/// - tus propios mods: archivos de tu carpeta de Penumbra que ya calculamos para mandarlos.
-/// Con eso se sabe qué hay que pedir, qué se puede mandar y dónde está cada archivo para Penumbra.
-/// </summary>
+// Los archivos de mods por su hash. Hay dos fuentes:
+// - la caché: archivos que te mandó tu pareja (en la carpeta de configuración del plugin);
+// - tus propios mods: archivos de tu carpeta de Penumbra que ya calculamos para mandarlos.
+// Con eso se sabe qué hay que pedir, qué se puede mandar y dónde está cada archivo para Penumbra.
 public sealed class FileStore
 {
     private static readonly TimeSpan KeepFor = TimeSpan.FromDays(30);
@@ -42,7 +40,7 @@ public sealed class FileStore
 
     public bool Has(string hash) => PathOf(hash) is not null;
 
-    /// <summary>Dónde está el archivo (caché o tus mods), o null si no lo tienes.</summary>
+    // Dónde está el archivo (caché o tus mods), o null si no lo tienes.
     public string? PathOf(string hash)
     {
         if (cached.TryGetValue(hash, out var path) && File.Exists(path)) return path;
@@ -50,10 +48,10 @@ public sealed class FileStore
         return null;
     }
 
-    /// <summary>Un archivo temporal para descargar (se guarda con <see cref="Commit"/>).</summary>
+    // Un archivo temporal para descargar (se guarda con Commit).
     public string NewPartFile() => Path.Combine(cacheDir, $"{Guid.NewGuid():N}.part");
 
-    /// <summary>Guarda una descarga ya verificada. La extensión es la de la ruta del juego (Penumbra la usa).</summary>
+    // Guarda una descarga ya verificada. La extensión es la de la ruta del juego (Penumbra la usa).
     public void Commit(string partFile, string hash, string extension)
     {
         var final = Path.Combine(cacheDir, hash + SafeExtension(extension));
@@ -62,11 +60,9 @@ public sealed class FileStore
         cached[hash] = final;
     }
 
-    /// <summary>
-    /// La lista de un mod tuyo entero, para instalarlo en el Penumbra de tu pareja (en un hilo aparte:
-    /// calcular hashes tarda). Los archivos quedan registrados para mandarlos cuando los pida, y la lista
-    /// misma queda guardada como un archivo más (viaja igual, cifrada).
-    /// </summary>
+    // La lista de un mod tuyo entero, para instalarlo en el Penumbra de tu pareja (en un hilo aparte:
+    // calcular hashes tarda). Los archivos quedan registrados para mandarlos cuando los pida, y la lista
+    // misma queda guardada como un archivo más (viaja igual, cifrada).
     public (ModBundle Bundle, BundleRef Ref) BuildBundle(string modRoot, string modDirectory, string modName)
     {
         if (!ModBundle.IsSafeDirectory(modDirectory)) throw new InvalidDataException("That mod's folder name can't be sent.");
@@ -98,7 +94,7 @@ public sealed class FileStore
         return (bundle, new BundleRef(listHash, json.Length));
     }
 
-    /// <summary>La lista de un mod que te mandaron (ya descargada y verificada), validada; null si es rara.</summary>
+    // La lista de un mod que te mandaron (ya descargada y verificada), validada; null si es rara.
     public ModBundle? ReadBundle(BundleRef reference)
     {
         if (PathOf(reference.Hash) is not { } path) return null;
@@ -111,7 +107,7 @@ public sealed class FileStore
         catch (Exception) { return null; }
     }
 
-    /// <summary>Los archivos del mod que todavía no tienes (uno por hash).</summary>
+    // Los archivos del mod que todavía no tienes (uno por hash).
     public List<(string Hash, long Size, string Extension)> Missing(ModBundle bundle) =>
         bundle.Files
             .Where(f => !Has(f.Value.Hash))
@@ -119,10 +115,8 @@ public sealed class FileStore
             .Select(f => (f.Value.Hash, f.Value.Size, Path.GetExtension(f.Key)))
             .ToList();
 
-    /// <summary>
-    /// Si ya tienes ese mod instalado igualito (misma carpeta o la "(from partner)" de antes), su carpeta;
-    /// si no, null. Sus archivos quedan registrados, así no se vuelven a descargar.
-    /// </summary>
+    // Si ya tienes ese mod instalado igualito (misma carpeta o la "(from partner)" de antes), su carpeta;
+    // si no, null. Sus archivos quedan registrados, así no se vuelven a descargar.
     public string? FindInstalled(string modRoot, ModBundle bundle)
     {
         foreach (var candidate in Candidates(bundle.Directory))
@@ -133,15 +127,11 @@ public sealed class FileStore
         return null;
     }
 
-    /// <summary>
-    /// Instala el mod en tu carpeta de Penumbra con los archivos ya descargados. Nunca pisa un mod tuyo:
-    /// si ya hay una carpeta con ese nombre y es distinta, usa "nombre (from partner)", "(from partner 2)"...
-    /// Devuelve el nombre de la carpeta y si la creó (solo esas se pueden borrar después).
-    /// </summary>
-    /// <summary>
-    /// Carpeta donde se arma un mod que llega (dentro de la de Penumbra, para poder moverla al final). Se
-    /// anota como temporal antes de copiar: si el juego se cierra a medias, se borra al volver a abrirlo.
-    /// </summary>
+    // Instala el mod en tu carpeta de Penumbra con los archivos ya descargados. Nunca pisa un mod tuyo:
+    // si ya hay una carpeta con ese nombre y es distinta, usa "nombre (from partner)", "(from partner 2)"...
+    // Devuelve el nombre de la carpeta y si la creó (solo esas se pueden borrar después).
+    // Carpeta donde se arma un mod que llega (dentro de la de Penumbra, para poder moverla al final). Se
+    // anota como temporal antes de copiar: si el juego se cierra a medias, se borra al volver a abrirlo.
     public static string DownloadFolderName(BundleRef reference) => $"DressUpWFriends download {reference.Hash[..12]}";
 
     public (string Directory, bool Created) Install(string modRoot, ModBundle bundle, string? tempName = null)
@@ -188,7 +178,7 @@ public sealed class FileStore
         return folder;
     }
 
-    /// <summary>¿La carpeta tiene todos los archivos del mod con el mismo contenido?</summary>
+    // ¿La carpeta tiene todos los archivos del mod con el mismo contenido?
     private bool Matches(string folder, ModBundle bundle)
     {
         var found = new List<(string Hash, string Path)>();
@@ -203,10 +193,8 @@ public sealed class FileStore
         return true;
     }
 
-    /// <summary>
-    /// Calcula el paquete de un mod tuyo (en un hilo aparte: leer y calcular hashes de archivos grandes tarda).
-    /// Los archivos quedan registrados para poder mandarlos cuando la pareja los pida.
-    /// </summary>
+    // Calcula el paquete de un mod tuyo (en un hilo aparte: leer y calcular hashes de archivos grandes tarda).
+    // Los archivos quedan registrados para poder mandarlos cuando la pareja los pida.
     public ModPack BuildPack(string modRoot, string modDirectory, string modName,
         IReadOnlyDictionary<string, IReadOnlyList<string>> options)
     {
@@ -239,7 +227,7 @@ public sealed class FileStore
         return new ModPack(modDirectory, modName, files, swaps, meta);
     }
 
-    /// <summary>Para Penumbra: ruta del juego → archivo en tu PC (o ruta del juego, para los swaps). null si falta algo.</summary>
+    // Para Penumbra: ruta del juego → archivo en tu PC (o ruta del juego, para los swaps). null si falta algo.
     public Dictionary<string, string>? Redirections(ModPack pack)
     {
         var result = new Dictionary<string, string>(pack.Swaps);
@@ -253,7 +241,7 @@ public sealed class FileStore
         return result;
     }
 
-    /// <summary>Los archivos del paquete que todavía no tienes (uno por hash).</summary>
+    // Los archivos del paquete que todavía no tienes (uno por hash).
     public List<(string Hash, long Size, string Extension)> Missing(ModPack pack) =>
         pack.Files
             .Where(f => !Has(f.Value.Hash))

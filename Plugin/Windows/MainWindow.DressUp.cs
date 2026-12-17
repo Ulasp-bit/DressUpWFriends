@@ -57,18 +57,14 @@ public sealed partial class MainWindow
         DrawBottomBar(index);
     }
 
-    /// <summary>
-    /// Barra de abajo: Revert y Refresh a la izquierda, el último mensaje (se desvanece) en medio
-    /// y Save look, el único botón violeta, a la derecha.
-    /// </summary>
+    // Barra de abajo: Revert y Refresh a la izquierda, el último mensaje (se desvanece) en medio
+    // y Save look, el único botón violeta, a la derecha.
     private static float PageGap => 3 * Scale;
 
     private static float BarHeight => ImGui.GetFrameHeight() + 8 * Scale;
 
-    /// <summary>
-    /// Barra de abajo, todo a la misma altura: Revert solo a la izquierda, el último mensaje en medio
-    /// (se desvanece) y, a la derecha y separados de Revert, Refresh y Save look (el único botón violeta).
-    /// </summary>
+    // Barra de abajo, todo a la misma altura: Revert solo a la izquierda, el último mensaje en medio
+    // (se desvanece) y, a la derecha y separados de Revert, Refresh y Save look (el único botón violeta).
     private void DrawBottomBar(int index)
     {
         var h = BarHeight;
@@ -119,11 +115,9 @@ public sealed partial class MainWindow
                 ? "Your partner saves their own look."
                 : "Save what you're wearing as a Glamourer design, with its mods and their options.");
     }
-    /// <summary>
-    /// Editor del espacio elegido, de arriba a abajo: cabecera, qué ponerse (combobox con buscador de
-    /// prendas del juego o de mods) y, debajo, los tintes. Como la elección es un combobox, abrir los
-    /// tintes avanzados no queda empujado hacia abajo por una lista larga.
-    /// </summary>
+    // Editor del espacio elegido, de arriba a abajo: cabecera, qué ponerse (combobox con buscador de
+    // prendas del juego o de mods) y, debajo, los tintes. Como la elección es un combobox, abrir los
+    // tintes avanzados no queda empujado hacia abajo por una lista larga.
     private void DrawSlotEditor(Catalogs data, int index)
     {
         var currentWorn = worn.GetValueOrDefault(selectedSlot);
@@ -168,10 +162,8 @@ public sealed partial class MainWindow
         if (advancedDyes) sideDyes = (index, currentItem);
     }
 
-    /// <summary>
-    /// Tinte del juego en la prenda que ya lleva. Si esa prenda tiene tintes avanzados, se quitan antes:
-    /// si no, el tinte nuevo queda mezclado con los colores avanzados y se ve raro.
-    /// </summary>
+    // Tinte del juego en la prenda que ya lleva. Si esa prenda tiene tintes avanzados, se quitan antes:
+    // si no, el tinte nuevo queda mezclado con los colores avanzados y se ve raro.
     private void ChangeVanillaDye(int index, ulong itemId)
     {
         if (pendingDye is { } p && p.Row.Slot == selectedSlot) { pendingDye = null; dyePreview = null; }
@@ -187,7 +179,7 @@ public sealed partial class MainWindow
         Report(dresser.Dye(index, selectedSlot, itemId, dye1, dye2));
     }
 
-    /// <summary>Combobox con buscador de prendas del juego. Elegir una la pone al momento.</summary>
+    // Combobox con buscador de prendas del juego. Elegir una la pone al momento.
     private void DrawItemPicker(Catalogs data, int index, CatalogItem? currentItem)
     {
         ImGui.SetNextItemWidth(-1);
@@ -205,10 +197,8 @@ public sealed partial class MainWindow
         ImGui.EndCombo();
     }
 
-    /// <summary>
-    /// Combobox con buscador de mods de Penumbra que cambian este espacio. Al elegir uno aparecen, debajo,
-    /// su prenda (otro combobox), el botón Equip y sus opciones.
-    /// </summary>
+    // Combobox con buscador de mods de Penumbra que cambian este espacio. Al elegir uno aparecen, debajo,
+    // su prenda (otro combobox), el botón Equip y sus opciones.
     private void DrawModPicker(int index, CatalogItem? currentItem)
     {
         var catalog = mods();
@@ -250,7 +240,7 @@ public sealed partial class MainWindow
         if (openMod is { } mod) DrawModDetail(index, mod, currentItem);
     }
 
-    /// <summary>El mod elegido: su prenda para este espacio, el botón para equipar y sus opciones.</summary>
+    // El mod elegido: su prenda para este espacio, el botón para equipar y sus opciones.
     private void DrawModDetail(int index, ModRef mod, CatalogItem? currentItem)
     {
         var items = mods()?.Search(selectedSlot, "").FirstOrDefault(m => m.Mod.Directory == mod.Directory)?.Items ?? [];
@@ -300,10 +290,8 @@ public sealed partial class MainWindow
         openModItem = items.FirstOrDefault(i => i.Id == currentId)?.Id ?? items[0].Id;
     }
 
-    /// <summary>
-    /// Opciones del mod (como en Penumbra): listas para los grupos de "elige uno" y casillas para los de
-    /// varias. Se leen de Penumbra la primera vez. Si el mod ya está puesto, cada cambio se aplica al momento.
-    /// </summary>
+    // Opciones del mod (como en Penumbra): listas para los grupos de "elige uno" y casillas para los de
+    // varias. Se leen de Penumbra la primera vez. Si el mod ya está puesto, cada cambio se aplica al momento.
     private void DrawModOptions(int index, ModRef mod, bool applyNow)
     {
         if (!modOptions.TryGetValue(mod.Directory, out var selection))
@@ -384,7 +372,7 @@ public sealed partial class MainWindow
         SyncDyes();
     }
 
-    /// <summary>Los selectores de tinte muestran los que ya lleva la prenda del espacio elegido.</summary>
+    // Los selectores de tinte muestran los que ya lleva la prenda del espacio elegido.
     private void SyncDyes()
     {
         var w = worn.GetValueOrDefault(selectedSlot);
@@ -406,7 +394,7 @@ public sealed partial class MainWindow
         RefreshWorn();
     }
 
-    /// <summary>Selector de tinte con muestra de color y buscador. Devuelve true si cambió.</summary>
+    // Selector de tinte con muestra de color y buscador. Devuelve true si cambió.
     private bool DrawDyeCombo(string label, DyeCatalog dyes, ref byte dyeId, bool enabled)
     {
         var current = dyes.Get(dyeId);
@@ -441,7 +429,7 @@ public sealed partial class MainWindow
     private string? conflictKey;
     private IReadOnlyList<ModConflict> conflictsShown = [];
 
-    /// <summary>Los choques entre los mods puestos (vacío mientras se calculan).</summary>
+    // Los choques entre los mods puestos (vacío mientras se calculan).
     private IReadOnlyList<ModConflict> ModConflictsNow(int index)
     {
         IReadOnlyList<WornMod> worn;
@@ -489,10 +477,10 @@ public sealed partial class MainWindow
     private static string OptionsKey(IReadOnlyDictionary<string, IReadOnlyList<string>>? options) =>
         options is null ? "own" : string.Join(";", options.OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key}={string.Join(",", g.Value)}"));
 
-    /// <summary>Un aviso por choque, con un botón por mod para elegir cuál se ve.</summary>
+    // Un aviso por choque, con un botón por mod para elegir cuál se ve.
     private float conflictBoxHeight;   // alto real del recuadro de choques en el frame anterior
 
-    /// <summary>Lo que ocupa el recuadro de choques (0 si no hay), para dejarle sitio debajo del editor.</summary>
+    // Lo que ocupa el recuadro de choques (0 si no hay), para dejarle sitio debajo del editor.
     private float ConflictBoxSpace(int count)
     {
         if (count == 0) return 0;
@@ -500,10 +488,8 @@ public sealed partial class MainWindow
         return (conflictBoxHeight > 0 ? conflictBoxHeight : guess) + ImGui.GetStyle().ItemSpacing.Y;
     }
 
-    /// <summary>
-    /// Recuadro con borde amarillo: cada choque en texto que se ajusta al ancho y, debajo, los dos botones
-    /// para elegir qué mod se ve. Su alto se mide cada frame para que no corte ni sobre espacio.
-    /// </summary>
+    // Recuadro con borde amarillo: cada choque en texto que se ajusta al ancho y, debajo, los dos botones
+    // para elegir qué mod se ve. Su alto se mide cada frame para que no corte ni sobre espacio.
     private void DrawConflicts(int index, IReadOnlyList<ModConflict> conflicts)
     {
         if (conflicts.Count == 0)

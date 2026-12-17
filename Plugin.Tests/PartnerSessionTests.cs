@@ -3,7 +3,7 @@ using Newtonsoft.Json.Linq;
 
 namespace DressUpWFriends.Plugin.Tests;
 
-/// <summary>Un relay falso en memoria: hace lo mismo que el real (códigos, parejas y reenvío), sin red.</summary>
+// Un relay falso en memoria: hace lo mismo que el real (códigos, parejas y reenvío), sin red.
 internal sealed class FakeRelay
 {
     private readonly Dictionary<string, FakeTransport> codes = [];

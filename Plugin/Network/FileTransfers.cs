@@ -5,24 +5,20 @@ using Newtonsoft.Json.Linq;
 
 namespace DressUpWFriends.Plugin.Network;
 
-/// <summary>
-/// Pide y manda archivos de mods con la pareja.
-///
-/// 1. Quien necesita archivos manda "need" (por el canal cifrado) con sus hashes.
-/// 2. Quien los tiene los ofrece en el relay y manda "file" (cifrado) con la llave de cada uno.
-///    Al relay se le anuncia un hash al azar: no puede saber qué archivo es.
-/// 3. El que pidió acepta solo lo que pidió, con el tamaño justo; lo descarga, lo descifra y
-///    comprueba el SHA-256 antes de guardarlo.
-///
-/// Solo se mandan archivos que ya están en un paquete tuyo o en tu caché: pedir otra cosa de tu PC
-/// no es posible. Todo esto corre fuera del hilo del juego.
-/// </summary>
+// Pide y manda archivos de mods con la pareja.
+// 1. Quien necesita archivos manda "need" (por el canal cifrado) con sus hashes.
+// 2. Quien los tiene los ofrece en el relay y manda "file" (cifrado) con la llave de cada uno.
+// Al relay se le anuncia un hash al azar: no puede saber qué archivo es.
+// 3. El que pidió acepta solo lo que pidió, con el tamaño justo; lo descarga, lo descifra y
+// comprueba el SHA-256 antes de guardarlo.
+// Solo se mandan archivos que ya están en un paquete tuyo o en tu caché: pedir otra cosa de tu PC
+// no es posible. Todo esto corre fuera del hilo del juego.
 public sealed class FileTransfers : IDisposable
 {
     public const int MaxPerRequest = ModPack.MaxFiles;
-    /// <summary>Lo máximo que se descarga en una sesión (para que nadie te llene el disco).</summary>
+    // Lo máximo que se descarga en una sesión (para que nadie te llene el disco).
     public const long MaxSessionBytes = 2L * 1024 * 1024 * 1024;
-    /// <summary>Cuántos archivos se envían a la vez (cada uno espera varios mensajes antes de empezar a subir).</summary>
+    // Cuántos archivos se envían a la vez (cada uno espera varios mensajes antes de empezar a subir).
     public const int DefaultParallelUploads = 8;   // medido: 3→12 a la vez bajó 24 MB de 5.5 s a 4.8 s
     private static readonly TimeSpan AcceptTimeout = TimeSpan.FromMinutes(10);
 
@@ -44,7 +40,7 @@ public sealed class FileTransfers : IDisposable
     private long receivedBytes;
     private long requestedBytes;
 
-    /// <summary>Ya se pidió el máximo de la sesión: no se piden más archivos.</summary>
+    // Ya se pidió el máximo de la sesión: no se piden más archivos.
     public bool LimitReached { get; private set; }
     private long sentBytes;
 
@@ -60,16 +56,16 @@ public sealed class FileTransfers : IDisposable
         blobs.BlobAccepted += OnBlobAccepted;
     }
 
-    /// <summary>Llegó un archivo (para volver a montar los paquetes que lo esperaban).</summary>
+    // Llegó un archivo (para volver a montar los paquetes que lo esperaban).
     public event Action? FileArrived;
 
-    /// <summary>Cuántos archivos y bytes faltan por llegar.</summary>
+    // Cuántos archivos y bytes faltan por llegar.
     public (int Files, long Bytes) Pending => (wanted.Count, wanted.Values.Sum(w => w.Size));
     public long ReceivedBytes => Interlocked.Read(ref receivedBytes);
     public long SentBytes => Interlocked.Read(ref sentBytes);
     public int Uploading => serving.Count;
 
-    /// <summary>Pide los archivos que falten (los que ya se pidieron no se vuelven a pedir).</summary>
+    // Pide los archivos que falten (los que ya se pidieron no se vuelven a pedir).
     public void Request(IEnumerable<(string Hash, long Size, string Extension)> files)
     {
         var fresh = new List<(string Hash, long Size)>();
@@ -92,14 +88,14 @@ public sealed class FileTransfers : IDisposable
             _ = Run(() => sendSecure("need", new JObject { ["files"] = new JArray(chunk.Select(f => f.Hash)) }), "Could not ask for files.");
     }
 
-    /// <summary>Olvida lo que se estaba esperando (ya no hace falta).</summary>
+    // Olvida lo que se estaba esperando (ya no hace falta).
     public void ForgetWanted()
     {
         wanted.Clear();
         requested.Clear();
     }
 
-    /// <summary>La pareja pidió archivos: se mandan los que tengas.</summary>
+    // La pareja pidió archivos: se mandan los que tengas.
     public void OnNeed(JObject data)
     {
         if (data["files"] is not JArray list) return;
@@ -111,7 +107,7 @@ public sealed class FileTransfers : IDisposable
         }
     }
 
-    /// <summary>La pareja mandó la llave de un archivo que ofreció.</summary>
+    // La pareja mandó la llave de un archivo que ofreció.
     public void OnFile(JObject data)
     {
         var id = data["id"]?.Type == JTokenType.String ? data["id"]!.Value<string>() : null;
@@ -133,7 +129,7 @@ public sealed class FileTransfers : IDisposable
         if (accepted.TryGetValue(transferId, out var waiting)) waiting.TrySetResult(uploadToken);
     }
 
-    /// <summary>Cuando ya se tiene la oferta del relay y la llave de la pareja: aceptar o rechazar.</summary>
+    // Cuando ya se tiene la oferta del relay y la llave de la pareja: aceptar o rechazar.
     private void TryStartDownload(string transferId)
     {
         if (!offers.TryGetValue(transferId, out var size) || !keys.TryGetValue(transferId, out var file)) return;
@@ -244,7 +240,7 @@ public sealed class FileTransfers : IDisposable
         foreach (var waiting in accepted.Values) waiting.TrySetCanceled();
     }
 
-    /// <summary>Cuenta los bytes que pasan (para mostrar el progreso).</summary>
+    // Cuenta los bytes que pasan (para mostrar el progreso).
     private sealed class CountingStream(Stream inner, Action<int> counted) : Stream
     {
         public override bool CanRead => inner.CanRead;

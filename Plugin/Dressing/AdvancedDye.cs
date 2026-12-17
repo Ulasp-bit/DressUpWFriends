@@ -4,10 +4,8 @@ using Newtonsoft.Json.Linq;
 
 namespace DressUpWFriends.Plugin.Dressing;
 
-/// <summary>
-/// Una fila de color de un material de una prenda: lo que Glamourer llama "advanced dye".
-/// Cada prenda tiene hasta 10 materiales y cada material 32 filas (16 pares, 1A..16B).
-/// </summary>
+// Una fila de color de un material de una prenda: lo que Glamourer llama "advanced dye".
+// Cada prenda tiene hasta 10 materiales y cada material 32 filas (16 pares, 1A..16B).
 public readonly record struct MaterialRow(EquipSlot Slot, byte Material, byte Row)
 {
     public const int MaterialsPerItem = 10;
@@ -16,7 +14,7 @@ public readonly record struct MaterialRow(EquipSlot Slot, byte Material, byte Ro
     // Tipos de objeto de Glamourer (MaterialValueIndex.DrawObjectType).
     private const uint Human = 1, MainHand = 2, OffHand = 3;
 
-    /// <summary>La llave con la que Glamourer identifica la fila: tipo, espacio, material y fila, un byte cada uno.</summary>
+    // La llave con la que Glamourer identifica la fila: tipo, espacio, material y fila, un byte cada uno.
     public uint Key
     {
         get
@@ -52,7 +50,7 @@ public readonly record struct MaterialRow(EquipSlot Slot, byte Material, byte Ro
         return slot is { } found ? new MaterialRow(found, material, row) : null;
     }
 
-    /// <summary>Orden del juego para el cuerpo (el mismo que usa Glamourer).</summary>
+    // Orden del juego para el cuerpo (el mismo que usa Glamourer).
     private static readonly EquipSlot[] HumanSlots =
     [
         EquipSlot.Head, EquipSlot.Body, EquipSlot.Hands, EquipSlot.Legs, EquipSlot.Feet,
@@ -62,23 +60,21 @@ public readonly record struct MaterialRow(EquipSlot Slot, byte Material, byte Ro
     private static uint HumanSlotIndex(EquipSlot slot) => (uint)Array.IndexOf(HumanSlots, slot);
 }
 
-/// <summary>
-/// Valores de una fila, como los muestra Glamourer (colores 0..1 por canal). Roughness y Metalness son
-/// opcionales: NaN significa "dejar el del juego" (y en materiales antiguos no existen).
-/// </summary>
+// Valores de una fila, como los muestra Glamourer (colores 0..1 por canal). Roughness y Metalness son
+// opcionales: NaN significa "dejar el del juego" (y en materiales antiguos no existen).
 public readonly record struct RowValues(Vector3 Diffuse, Vector3 Specular, Vector3 Emissive,
     float Roughness = float.NaN, float Metalness = float.NaN)
 {
-    /// <summary>Punto de partida cuando no sabemos cómo es la fila: blanco y sin brillo propio.</summary>
+    // Punto de partida cuando no sabemos cómo es la fila: blanco y sin brillo propio.
     public static RowValues Neutral { get; } = new(Vector3.One, Vector3.One, Vector3.Zero);
 }
 
-/// <summary>Traduce tintes avanzados al JSON de estado de Glamourer (sección "Materials") y viceversa.</summary>
+// Traduce tintes avanzados al JSON de estado de Glamourer (sección "Materials") y viceversa.
 public static class AdvancedDyeJson
 {
     private const int GlamourerFileVersion = 1;
 
-    /// <summary>Un "diseño" que solo trae materiales: aplicarlo no toca ropa ni apariencia.</summary>
+    // Un "diseño" que solo trae materiales: aplicarlo no toca ropa ni apariencia.
     public static JObject Apply(IReadOnlyDictionary<MaterialRow, RowValues> rows, bool legacy = false)
     {
         var materials = new JObject();
@@ -100,7 +96,7 @@ public static class AdvancedDyeJson
         return Wrap(materials);
     }
 
-    /// <summary>Devuelve esas filas al valor del juego (o del mod), quitando nuestro tinte.</summary>
+    // Devuelve esas filas al valor del juego (o del mod), quitando nuestro tinte.
     public static JObject Revert(IEnumerable<MaterialRow> rows)
     {
         var materials = new JObject();
@@ -109,11 +105,9 @@ public static class AdvancedDyeJson
         return Wrap(materials);
     }
 
-    /// <summary>
-    /// Mete nuestros materiales dentro de una copia del estado actual de Glamourer. Así Glamourer recibe
-    /// un diseño completo (si le falta equipo o apariencia, se queja en el log en cada aplicación); como
-    /// lo aplicamos sin las banderas de equipo ni apariencia, eso no se toca.
-    /// </summary>
+    // Mete nuestros materiales dentro de una copia del estado actual de Glamourer. Así Glamourer recibe
+    // un diseño completo (si le falta equipo o apariencia, se queja en el log en cada aplicación); como
+    // lo aplicamos sin las banderas de equipo ni apariencia, eso no se toca.
     public static JObject OnTopOf(JObject materialsDesign, JObject? currentState)
     {
         if (currentState is null) return materialsDesign;
@@ -123,7 +117,7 @@ public static class AdvancedDyeJson
         return merged;
     }
 
-    /// <summary>Las filas con tinte avanzado activo en un estado de Glamourer.</summary>
+    // Las filas con tinte avanzado activo en un estado de Glamourer.
     public static Dictionary<MaterialRow, RowValues> Read(JObject? state)
     {
         var result = new Dictionary<MaterialRow, RowValues>();

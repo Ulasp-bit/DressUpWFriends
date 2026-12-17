@@ -5,10 +5,10 @@ namespace DressUpWFriends.Plugin.Dressing;
 
 public enum BoneFamily { Root, Spine, Hair, Face, Ears, Chest, Arms, Hands, Tail, Legs, Feet, Hat, Earrings, Cape, Armor, Skirt, Equipment, Cheeks, Jaw, Tongue, Lips, Eyes, Other }
 
-/// <summary>Un hueso del esqueleto: su nombre en el juego, cómo se muestra, su grupo y su pareja izquierda/derecha.</summary>
+// Un hueso del esqueleto: su nombre en el juego, cómo se muestra, su grupo y su pareja izquierda/derecha.
 public sealed record BoneInfo(string Code, string DisplayName, BoneFamily Family, string? Mirror);
 
-/// <summary>Los huesos conocidos (los de Customize+). Uno desconocido se muestra con su nombre del juego.</summary>
+// Los huesos conocidos (los de Customize+). Uno desconocido se muestra con su nombre del juego.
 public static class BoneCatalog
 {
     private static readonly BoneInfo[] Known =
@@ -238,13 +238,13 @@ public static class BoneCatalog
 
     private static readonly Dictionary<string, BoneInfo> ByCode = Known.DistinctBy(b => b.Code).ToDictionary(b => b.Code); // la tabla original repite algunos
 
-    /// <summary>Familias que son de la ropa o accesorios, no del cuerpo.</summary>
+    // Familias que son de la ropa o accesorios, no del cuerpo.
     public static bool IsEquipment(BoneFamily family) =>
         family is BoneFamily.Armor or BoneFamily.Cape or BoneFamily.Earrings or BoneFamily.Hat or BoneFamily.Skirt or BoneFamily.Equipment;
 
     public static BoneInfo Get(string code) =>
         ByCode.TryGetValue(code, out var info) ? info : new BoneInfo(code, code, BoneFamily.Other, null);
 
-    /// <summary>Todos los conocidos, en el orden de la tabla (para cuando no se puede leer el esqueleto).</summary>
+    // Todos los conocidos, en el orden de la tabla (para cuando no se puede leer el esqueleto).
     public static IReadOnlyList<BoneInfo> All { get; } = Known.DistinctBy(b => b.Code).ToArray();
 }

@@ -1,19 +1,19 @@
 namespace DressUpWFriends.Plugin.Dressing;
 
-/// <summary>Un mod de Penumbra: la carpeta lo identifica, el nombre es el que ve el jugador.</summary>
+// Un mod de Penumbra: la carpeta lo identifica, el nombre es el que ve el jugador.
 public sealed record ModRef(string Directory, string Name);
 
-/// <summary>Lo que Penumbra dice que cambia un mod, ya traducido a datos simples.</summary>
-/// <param name="Type">Tipo según Penumbra (ChangedItemType), o null si no se sabe.</param>
-/// <param name="Id">ID de la prenda, o null si no se pudo leer.</param>
+// Lo que Penumbra dice que cambia un mod, ya traducido a datos simples.
+// Type: Tipo según Penumbra (ChangedItemType), o null si no se sabe.
+// Id: ID de la prenda, o null si no se pudo leer.
 public sealed record RawChangedItem(string Name, int? Type, uint? Id);
 
 public sealed record RawModItems(string Directory, IReadOnlyList<RawChangedItem> Items);
 
-/// <summary>Un mod y las prendas que cambia para un espacio concreto.</summary>
+// Un mod y las prendas que cambia para un espacio concreto.
 public sealed record ModMatch(ModRef Mod, IReadOnlyList<CatalogItem> Items);
 
-/// <summary>Los mods de Penumbra que cambian ropa vestible, agrupados por espacio.</summary>
+// Los mods de Penumbra que cambian ropa vestible, agrupados por espacio.
 public sealed class ModCatalog
 {
     private readonly (ModRef Mod, CatalogItem[] Items)[] mods;
@@ -25,10 +25,8 @@ public sealed class ModCatalog
 
     public int Count => mods.Length;
 
-    /// <summary>
-    /// Mods con prendas para el espacio. Cada palabra de la búsqueda debe aparecer en el nombre del mod
-    /// o en el de la prenda.
-    /// </summary>
+    // Mods con prendas para el espacio. Cada palabra de la búsqueda debe aparecer en el nombre del mod
+    // o en el de la prenda.
     public IReadOnlyList<ModMatch> Search(EquipSlot slot, string? query)
     {
         var words = (query ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

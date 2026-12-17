@@ -6,21 +6,17 @@ using Newtonsoft.Json.Linq;
 
 namespace DressUpWFriends.Plugin.Ipc;
 
-/// <summary>
-/// Acceso a Glamourer mediante su librería oficial (Glamourer.Api). Cada "IpcSubscriber" es una
-/// función que Glamourer publica para que otros plugins la llamen.
-/// </summary>
+// Acceso a Glamourer mediante su librería oficial (Glamourer.Api). Cada "IpcSubscriber" es una
+// función que Glamourer publica para que otros plugins la llamen.
 public sealed class GlamourerIpc(IDalamudPluginInterface pi)
 {
     public const string Name = "Glamourer";
 
-    /// <summary>
-    /// Llave con la que pedimos los cambios. Con 0 no se bloquea el estado: el jugador puede seguir
-    /// editando en Glamourer. (En las sesiones con amigos usaremos una llave propia.)
-    /// </summary>
+    // Llave con la que pedimos los cambios. Con 0 no se bloquea el estado: el jugador puede seguir
+    // editando en Glamourer. (En las sesiones con amigos usaremos una llave propia.)
     private const uint Key = 0;
 
-    /// <summary>Como al aplicar un diseño: se comporta como una edición manual y respeta las automatizaciones.</summary>
+    // Como al aplicar un diseño: se comporta como una edición manual y respeta las automatizaciones.
     private const ApplyFlag DressFlags = ApplyFlag.Once | ApplyFlag.Equipment;
 
     private readonly ApiVersion apiVersion = new(pi);
@@ -45,7 +41,7 @@ public sealed class GlamourerIpc(IDalamudPluginInterface pi)
         }
     }
 
-    /// <summary>Qué lleva puesto ahora el personaje (según Glamourer, o sea, lo que se ve) y sus tintes avanzados.</summary>
+    // Qué lleva puesto ahora el personaje (según Glamourer, o sea, lo que se ve) y sus tintes avanzados.
     public (Dictionary<EquipSlot, WornItem> Equipment, Dictionary<MaterialRow, RowValues> Materials) GetOutfit(int objectIndex)
     {
         var (ec, state) = getState.Invoke(objectIndex, Key);
@@ -54,10 +50,8 @@ public sealed class GlamourerIpc(IDalamudPluginInterface pi)
             : ([], []);
     }
 
-    /// <summary>
-    /// Aplica un "diseño" que solo trae materiales (tintes avanzados). Sin las banderas de equipo ni
-    /// apariencia, Glamourer no toca nada más.
-    /// </summary>
+    // Aplica un "diseño" que solo trae materiales (tintes avanzados). Sin las banderas de equipo ni
+    // apariencia, Glamourer no toca nada más.
     public GlamourerApiEc ApplyMaterials(int objectIndex, JObject materialsDesign) =>
         applyState.Invoke(AdvancedDyeJson.OnTopOf(materialsDesign, StateTemplate(objectIndex)), objectIndex, Key, ApplyFlag.Once);
 
@@ -77,54 +71,48 @@ public sealed class GlamourerIpc(IDalamudPluginInterface pi)
     public GlamourerApiEc Dress(int objectIndex, EquipSlot slot, ulong itemId, byte dye1, byte dye2) =>
         setItem.Invoke(objectIndex, slot.ToGlamourer(), itemId, [dye1, dye2], Key, DressFlags);
 
-    /// <summary>Estado actual como JSON (para armar un diseño), o null si falla.</summary>
+    // Estado actual como JSON (para armar un diseño), o null si falla.
     public JObject? GetStateJson(int objectIndex)
     {
         var (ec, state) = getState.Invoke(objectIndex, Key);
         return ec == GlamourerApiEc.Success ? state : null;
     }
 
-    /// <summary>Crea un diseño nuevo en Glamourer (se guarda en su lista).</summary>
+    // Crea un diseño nuevo en Glamourer (se guarda en su lista).
     public (GlamourerApiEc Result, Guid Id) CreateDesign(JObject design, string name)
     {
         var ec = addDesign.Invoke(design.ToString(Newtonsoft.Json.Formatting.None), name, out var id);
         return (ec, id);
     }
 
-    /// <summary>Estado completo actual (lo mismo que copia Glamourer al portapapeles), o null si falla.</summary>
+    // Estado completo actual (lo mismo que copia Glamourer al portapapeles), o null si falla.
     public string? CaptureState(int objectIndex)
     {
         var (ec, base64) = getStateBase64.Invoke(objectIndex, Key);
         return ec == GlamourerApiEc.Success && !string.IsNullOrEmpty(base64) ? base64 : null;
     }
 
-    /// <summary>
-    /// Vuelve a aplicar un estado capturado, solo en el equipo (no tocamos la apariencia).
-    /// OJO: no usamos RevertState de Glamourer, porque ese deja al personaje como sin Glamourer
-    /// (quita diseños, mods asociados, peinados...), no como estaba antes de nuestros cambios.
-    /// </summary>
+    // Vuelve a aplicar un estado capturado, solo en el equipo (no tocamos la apariencia).
+    // OJO: no usamos RevertState de Glamourer, porque ese deja al personaje como sin Glamourer
+    // (quita diseños, mods asociados, peinados...), no como estaba antes de nuestros cambios.
     public GlamourerApiEc RestoreState(int objectIndex, string base64State) =>
         applyState.Invoke(base64State, objectIndex, Key, ApplyFlag.Once | ApplyFlag.Equipment);
 
-    /// <summary>
-    /// Reflejo de la pareja: en NUESTRA pantalla, pone en su personaje el estado completo que ella ve
-    /// (equipo, tintes y apariencia). Solo lo vemos nosotros.
-    /// </summary>
+    // Reflejo de la pareja: en NUESTRA pantalla, pone en su personaje el estado completo que ella ve
+    // (equipo, tintes y apariencia). Solo lo vemos nosotros.
     public GlamourerApiEc ApplyMirror(int objectIndex, string base64State) =>
         applyState.Invoke(base64State, objectIndex, Key, ApplyFlag.Once | ApplyFlag.Equipment | ApplyFlag.Customization);
 
-    /// <summary>
-    /// Quita el reflejo de la pareja en nuestra pantalla. Aquí sí sirve RevertState: antes de la sesión,
-    /// en nuestra pantalla su personaje no tenía nada de Glamourer.
-    /// </summary>
+    // Quita el reflejo de la pareja en nuestra pantalla. Aquí sí sirve RevertState: antes de la sesión,
+    // en nuestra pantalla su personaje no tenía nada de Glamourer.
     public GlamourerApiEc RemoveMirror(int objectIndex) =>
         revertState.Invoke(objectIndex, Key, ApplyFlag.Equipment | ApplyFlag.Customization);
 
-    /// <summary>Igual que <see cref="RemoveMirror"/>, por nombre (si la pareja ya no está cerca). El nombre no sale de tu PC.</summary>
+    // Igual que RemoveMirror, por nombre (si la pareja ya no está cerca). El nombre no sale de tu PC.
     public GlamourerApiEc RemoveMirror(string playerName) =>
         revertStateName.Invoke(playerName, Key, ApplyFlag.Equipment | ApplyFlag.Customization);
 
-    /// <summary>Mensaje en inglés para el jugador.</summary>
+    // Mensaje en inglés para el jugador.
     public static string Describe(GlamourerApiEc ec) => ec switch
     {
         GlamourerApiEc.Success => "Done.",

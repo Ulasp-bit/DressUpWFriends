@@ -1,13 +1,11 @@
 namespace DressUpWFriends.Plugin.Dressing;
 
-/// <summary>Un grupo de opciones de un mod de Penumbra.</summary>
-/// <param name="IsSingle">true = "elige uno"; false = se pueden marcar varias.</param>
+// Un grupo de opciones de un mod de Penumbra.
+// IsSingle: true = "elige uno"; false = se pueden marcar varias.
 public sealed record ModOptionGroup(string Name, IReadOnlyList<string> Options, bool IsSingle);
 
-/// <summary>
-/// Las opciones elegidas para un mod. Solo acepta grupos y opciones que el mod tiene de verdad,
-/// así que lo que se mande a Penumbra siempre es válido.
-/// </summary>
+// Las opciones elegidas para un mod. Solo acepta grupos y opciones que el mod tiene de verdad,
+// así que lo que se mande a Penumbra siempre es válido.
 public sealed class ModOptionSelection
 {
     private readonly IReadOnlyList<ModOptionGroup> groups;
@@ -31,14 +29,14 @@ public sealed class ModOptionSelection
 
     public IReadOnlyList<string> Selected(string group) => selected.TryGetValue(group, out var list) ? list : [];
 
-    /// <summary>Elige la opción de un grupo "elige uno".</summary>
+    // Elige la opción de un grupo "elige uno".
     public void Select(string groupName, string option)
     {
         if (Find(groupName) is { IsSingle: true } g && g.Options.Contains(option))
             selected[groupName] = [option];
     }
 
-    /// <summary>Marca o desmarca una opción de un grupo de varias.</summary>
+    // Marca o desmarca una opción de un grupo de varias.
     public void Toggle(string groupName, string option, bool on)
     {
         if (Find(groupName) is not { IsSingle: false } g || !g.Options.Contains(option)) return;
@@ -47,7 +45,7 @@ public sealed class ModOptionSelection
         selected[groupName] = g.Options.Where(now.Contains).ToList();
     }
 
-    /// <summary>En el formato que pide Penumbra para los ajustes temporales.</summary>
+    // En el formato que pide Penumbra para los ajustes temporales.
     public IReadOnlyDictionary<string, IReadOnlyList<string>> ToSettings() =>
         selected.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<string>)kv.Value.ToList());
 

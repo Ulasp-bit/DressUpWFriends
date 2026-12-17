@@ -2,14 +2,12 @@ using System.Globalization;
 
 namespace DressUpWFriends.Plugin.Network;
 
-/// <summary>Cómo va una tanda de archivos (recibiendo o enviando), para la barra de la notificación.</summary>
+// Cómo va una tanda de archivos (recibiendo o enviando), para la barra de la notificación.
 public readonly record struct TransferView(bool Active, bool Finished, float Progress, int Files, long Bytes);
 
-/// <summary>
-/// Convierte "quedan N archivos / M bytes" en un porcentaje hecho, respecto a lo más grande que se vio en
-/// esta tanda (así, si llegan más mods a mitad, la barra baja pero nunca queda negativa). Avisa una sola
-/// vez cuando la tanda termina, y la siguiente empieza de cero.
-/// </summary>
+// Convierte "quedan N archivos / M bytes" en un porcentaje hecho, respecto a lo más grande que se vio en
+// esta tanda (así, si llegan más mods a mitad, la barra baja pero nunca queda negativa). Avisa una sola
+// vez cuando la tanda termina, y la siguiente empieza de cero.
 public sealed class TransferProgress
 {
     private int peakFiles;
@@ -33,7 +31,7 @@ public sealed class TransferProgress
         return new TransferView(true, false, Math.Clamp(progress, 0f, 1f), files, bytes);
     }
 
-    /// <summary>"3 files left · 12.4 MB" (sin los MB si no se sabe el tamaño).</summary>
+    // "3 files left · 12.4 MB" (sin los MB si no se sabe el tamaño).
     public static string Describe(int files, long bytes)
     {
         var left = files == 1 ? "1 file left" : $"{files} files left";

@@ -2,20 +2,15 @@ using Newtonsoft.Json.Linq;
 
 namespace DressUpWFriends.Plugin.Dressing;
 
-/// <summary>
-/// Arma un diseño de Glamourer con lo que llevas puesto: ropa, tintes, tintes avanzados y los mods de
-/// Penumbra con sus opciones (al ponerte el diseño, Glamourer los activa solo).
-///
-/// Parte del estado que da Glamourer y lo convierte al formato de diseño (versión 2, que guarda los mods
-/// como {"Name", "Directory", "Enabled", "Priority", "Settings": {grupo: [opciones]}}). La cara y el cuerpo quedan sin
-/// aplicar: el diseño es el outfit, y así sirve para cualquiera de tus personajes.
-/// </summary>
+// Arma un diseño de Glamourer con lo que llevas puesto: ropa, tintes, tintes avanzados y los mods de
+// Penumbra con sus opciones (al ponerte el diseño, Glamourer los activa solo).
+// Parte del estado que da Glamourer y lo convierte al formato de diseño (versión 2, que guarda los mods
+// como {"Name", "Directory", "Enabled", "Priority", "Settings": {grupo: [opciones]}}). La cara y el cuerpo quedan sin
+// aplicar: el diseño es el outfit, y así sirve para cualquiera de tus personajes.
 public static class LookDesign
 {
-    /// <summary>
-    /// Qué prenda llevaba cada espacio antes de la sesión, y sobre qué prenda se puso cada tinte avanzado
-    /// con el plugin. Sirve para saber qué tintes avanzados son de lo que llevas ahora.
-    /// </summary>
+    // Qué prenda llevaba cada espacio antes de la sesión, y sobre qué prenda se puso cada tinte avanzado
+    // con el plugin. Sirve para saber qué tintes avanzados son de lo que llevas ahora.
     public sealed record DyeHistory(IReadOnlyDictionary<EquipSlot, ulong>? Before, IReadOnlyDictionary<MaterialRow, ulong> DyedOn);
 
     public static JObject Build(JObject state, string name, IEnumerable<(string Directory, string Name, IReadOnlyDictionary<string, IReadOnlyList<string>> Options, int Priority)> mods,
@@ -49,13 +44,11 @@ public static class LookDesign
         return design;
     }
 
-    /// <summary>
-    /// Quita los tintes avanzados que no son de la prenda puesta. Glamourer guarda cada tinte avanzado
-    /// junto a la prenda para la que se hizo y, si cambias de prenda, lo conserva pero no lo aplica. Un
-    /// diseño no sabe de qué prenda era cada uno: si se quedaran, se pondrían sobre la prenda nueva.
-    /// Se queda un tinte si se puso con el plugin sobre la prenda actual, o si ya estaba antes de la sesión
-    /// y ese espacio sigue con la misma prenda.
-    /// </summary>
+    // Quita los tintes avanzados que no son de la prenda puesta. Glamourer guarda cada tinte avanzado
+    // junto a la prenda para la que se hizo y, si cambias de prenda, lo conserva pero no lo aplica. Un
+    // diseño no sabe de qué prenda era cada uno: si se quedaran, se pondrían sobre la prenda nueva.
+    // Se queda un tinte si se puso con el plugin sobre la prenda actual, o si ya estaba antes de la sesión
+    // y ese espacio sigue con la misma prenda.
     private static void KeepCurrentDyes(JObject design, DyeHistory dyes)
     {
         if (design["Materials"] is not JObject materials) return;

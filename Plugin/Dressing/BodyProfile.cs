@@ -3,27 +3,22 @@ using Newtonsoft.Json.Linq;
 
 namespace DressUpWFriends.Plugin.Dressing;
 
-/// <summary>
-/// Perfiles de Customize+ en el formato de su API: {"Bones": {"nombre_hueso": {Translation, Rotation,
-/// Scaling, ChildScaling, ...}}}. Cada vector es {"X":..,"Y":..,"Z":..}.
-///
-/// El hueso raíz ("n_root") escala al personaje entero, así que el "tamaño general" es multiplicar su
-/// Scaling. Se aplica encima del perfil elegido (o del que ya tenías) sin tocar los demás huesos.
-/// Ojo: mientras n_root esté cambiado, SimpleHeels no funciona en ese personaje.
-/// </summary>
+// Perfiles de Customize+ en el formato de su API: {"Bones": {"nombre_hueso": {Translation, Rotation,
+// Scaling, ChildScaling, ...}}}. Cada vector es {"X":..,"Y":..,"Z":..}.
+// El hueso raíz ("n_root") escala al personaje entero, así que el "tamaño general" es multiplicar su
+// Scaling. Se aplica encima del perfil elegido (o del que ya tenías) sin tocar los demás huesos.
+// Ojo: mientras n_root esté cambiado, SimpleHeels no funciona en ese personaje.
 public static class BodyProfile
 {
     public const string RootBone = "n_root";
     public const float MinScale = 0.5f;
     public const float MaxScale = 1.5f;
 
-    /// <summary>Versión de plantilla que importa Customize+ (Templates → Import, desde el portapapeles).</summary>
+    // Versión de plantilla que importa Customize+ (Templates → Import, desde el portapapeles).
     public const byte TemplateVersion = 7;
 
-    /// <summary>
-    /// El cuerpo como texto para "Import" en Customize+: base64 de gzip(versión + JSON de plantilla), el
-    /// mismo formato que su botón de exportar. Solo pasa los campos de cada hueso que C+ toma de un perfil.
-    /// </summary>
+    // El cuerpo como texto para "Import" en Customize+: base64 de gzip(versión + JSON de plantilla), el
+    // mismo formato que su botón de exportar. Solo pasa los campos de cada hueso que C+ toma de un perfil.
     public static string ToTemplateClipboard(string profileJson, string name)
     {
         var bones = new JObject();
@@ -60,7 +55,7 @@ public static class BodyProfile
 
     public static float ClampScale(float scale) => float.IsNaN(scale) ? 1f : Math.Clamp(scale, MinScale, MaxScale);
 
-    /// <param name="profileJson">El perfil base (de C+), o null para partir de cero. Si está roto, se ignora.</param>
+    // profileJson: El perfil base (de C+), o null para partir de cero. Si está roto, se ignora.
     public static string WithOverallScale(string? profileJson, float scale)
     {
         scale = ClampScale(scale);

@@ -7,20 +7,18 @@ using Penumbra.Api.IpcSubscribers;
 
 namespace DressUpWFriends.Plugin.Ipc;
 
-/// <summary>Acceso a Penumbra mediante su librería oficial (Penumbra.Api).</summary>
+// Acceso a Penumbra mediante su librería oficial (Penumbra.Api).
 public sealed class PenumbraIpc(IDalamudPluginInterface pi)
 {
     public const string Name = "Penumbra";
 
-    /// <summary>
-    /// Llave de nuestros ajustes temporales: así solo nosotros (o quien tenga la llave) podemos
-    /// cambiarlos o quitarlos, y al quitar "todos los nuestros" no tocamos los de otros plugins.
-    /// </summary>
+    // Llave de nuestros ajustes temporales: así solo nosotros (o quien tenga la llave) podemos
+    // cambiarlos o quitarlos, y al quitar "todos los nuestros" no tocamos los de otros plugins.
     private const int Key = 0x44555746; // "DUWF"
 
     private const string Source = "DressUpWFriends";
 
-    /// <summary>Prioridad alta para que el mod elegido gane si choca con otro que ya tengas activo.</summary>
+    // Prioridad alta para que el mod elegido gane si choca con otro que ya tengas activo.
     private const int Priority = 1_000_000;
 
     private const int ItemType = (int)ChangedItemType.Item;
@@ -42,48 +40,42 @@ public sealed class PenumbraIpc(IDalamudPluginInterface pi)
     private readonly DeleteMod deleteMod = new(pi);
     private readonly RemoveTemporaryMod removeTemporaryMod = new(pi);
 
-    /// <summary>Carpeta donde Penumbra guarda los mods.</summary>
+    // Carpeta donde Penumbra guarda los mods.
     public string ModRoot() => getModDirectory.Invoke();
 
-    /// <summary>Le dice a Penumbra que hay un mod nuevo en esa carpeta (dentro de su carpeta de mods).</summary>
+    // Le dice a Penumbra que hay un mod nuevo en esa carpeta (dentro de su carpeta de mods).
     public PenumbraApiEc AddInstalledMod(string modDirectory) => addMod.Invoke(modDirectory);
 
-    /// <summary>Borra un mod de Penumbra (su carpeta incluida). Solo para los que instaló el plugin.</summary>
+    // Borra un mod de Penumbra (su carpeta incluida). Solo para los que instaló el plugin.
     public PenumbraApiEc DeleteInstalledMod(string modDirectory) => deleteMod.Invoke(modDirectory, string.Empty);
 
-    /// <summary>Lo pone en una carpeta de la lista de mods de Penumbra (solo para ordenar).</summary>
+    // Lo pone en una carpeta de la lista de mods de Penumbra (solo para ordenar).
     public PenumbraApiEc SortInto(string modDirectory, string sortPath) => setModPath.Invoke(modDirectory, sortPath);
 
 
-    /// <summary>
-    /// La colección asignada solo a ese personaje, o null. La compartida (Default, etc.) no sirve para
-    /// montarle algo a otro jugador: lo verían todos los que la usan. Y si otro plugin (Mare) le puso una
-    /// colección temporal, Penumbra no la devuelve aquí: ahí el que lo muestra es ese plugin.
-    /// </summary>
+    // La colección asignada solo a ese personaje, o null. La compartida (Default, etc.) no sirve para
+    // montarle algo a otro jugador: lo verían todos los que la usan. Y si otro plugin (Mare) le puso una
+    // colección temporal, Penumbra no la devuelve aquí: ahí el que lo muestra es ese plugin.
     public Guid? OwnCollectionOf(int objectIndex)
     {
         var (valid, individual, collection) = getCollectionForObject.Invoke(objectIndex);
         return valid && individual ? collection.Id : null;
     }
 
-    /// <summary>La colección que usa el personaje (en tu pantalla), o null.</summary>
+    // La colección que usa el personaje (en tu pantalla), o null.
     public Guid? CollectionOf(int objectIndex)
     {
         var (valid, _, collection) = getCollectionForObject.Invoke(objectIndex);
         return valid ? collection.Id : null;
     }
 
-    /// <summary>
-    /// Monta archivos como un mod temporal en una colección (ruta del juego → archivo en tu PC, o ruta
-    /// del juego para los swaps). No instala nada: desaparece al quitarlo o al cerrar el juego.
-    /// </summary>
+    // Monta archivos como un mod temporal en una colección (ruta del juego → archivo en tu PC, o ruta
+    // del juego para los swaps). No instala nada: desaparece al quitarlo o al cerrar el juego.
     public PenumbraApiEc AddFiles(string tag, Guid collection, Dictionary<string, string> redirections, IReadOnlyList<JObject> meta) =>
         addTemporaryMod.Invoke(tag, collection, redirections, ManipString(meta), Priority);
 
-    /// <summary>
-    /// Metadatos en el texto que entiende Penumbra: base64 de GZip(versión 0 + JSON de la lista), la
-    /// misma lista que guardan los mods en sus archivos.
-    /// </summary>
+    // Metadatos en el texto que entiende Penumbra: base64 de GZip(versión 0 + JSON de la lista), la
+    // misma lista que guardan los mods en sus archivos.
     public static string ManipString(IReadOnlyList<JObject> meta)
     {
         if (meta.Count == 0) return string.Empty;
@@ -113,7 +105,7 @@ public sealed class PenumbraIpc(IDalamudPluginInterface pi)
         }
     }
 
-    /// <summary>Lee de Penumbra qué mods hay y qué prendas cambia cada uno.</summary>
+    // Lee de Penumbra qué mods hay y qué prendas cambia cada uno.
     public ModCatalog LoadModCatalog(ItemCatalog items)
     {
         var names = getModList.Invoke();
@@ -123,10 +115,8 @@ public sealed class PenumbraIpc(IDalamudPluginInterface pi)
         return ModCatalogBuilder.Build(names, raw, items);
     }
 
-    /// <summary>
-    /// Activa un mod temporalmente en la colección que usa el personaje. Sin opciones, usa las que el
-    /// jugador ya tenga elegidas para ese mod. Devuelve la colección, para poder quitarlo después.
-    /// </summary>
+    // Activa un mod temporalmente en la colección que usa el personaje. Sin opciones, usa las que el
+    // jugador ya tenga elegidas para ese mod. Devuelve la colección, para poder quitarlo después.
     public (PenumbraApiEc Result, Guid Collection) EnableTemporarily(int objectIndex, string modDirectory,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? options = null, int priority = Priority)
     {
@@ -145,7 +135,7 @@ public sealed class PenumbraIpc(IDalamudPluginInterface pi)
         return (result, collection.Id);
     }
 
-    /// <summary>Los grupos de opciones del mod y lo que el jugador tiene elegido ahora, o null si el mod ya no existe.</summary>
+    // Los grupos de opciones del mod y lo que el jugador tiene elegido ahora, o null si el mod ya no existe.
     public ModOptionSelection? GetOptions(int objectIndex, string modDirectory)
     {
         var available = getAvailableModSettings.Invoke(modDirectory);
@@ -160,7 +150,7 @@ public sealed class PenumbraIpc(IDalamudPluginInterface pi)
         return new ModOptionSelection(groups, current);
     }
 
-    /// <summary>Prioridad con la que activamos los mods (para mostrarla en la ventana).</summary>
+    // Prioridad con la que activamos los mods (para mostrarla en la ventana).
     public static int TemporaryPriority => Priority;
 
     private (PenumbraApiEc Result, Dictionary<string, List<string>> Options) CurrentOptions(Guid collection, string modDirectory)
@@ -169,11 +159,11 @@ public sealed class PenumbraIpc(IDalamudPluginInterface pi)
         return (ec, current?.Item3 ?? []);
     }
 
-    /// <summary>Quita todos nuestros ajustes temporales de una colección (no toca los de otros plugins).</summary>
+    // Quita todos nuestros ajustes temporales de una colección (no toca los de otros plugins).
     public PenumbraApiEc RemoveOurTemporaryMods(Guid collection) =>
         removeAllTemporaryModSettings.Invoke(collection, Key);
 
-    /// <summary>Vuelve a cargar el personaje para que se vean los archivos del mod.</summary>
+    // Vuelve a cargar el personaje para que se vean los archivos del mod.
     public void Redraw(int objectIndex) => redrawObject.Invoke(objectIndex);
 
     public static string Describe(PenumbraApiEc ec) => ec switch

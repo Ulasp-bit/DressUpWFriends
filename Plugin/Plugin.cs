@@ -12,10 +12,8 @@ using DressUpWFriends.Plugin.Windows;
 
 namespace DressUpWFriends.Plugin;
 
-/// <summary>
-/// Punto de entrada: Dalamud crea esta clase al cargar el plugin y llama a Dispose al descargarlo.
-/// Los servicios con [PluginService] los rellena Dalamud automáticamente.
-/// </summary>
+// Punto de entrada: Dalamud crea esta clase al cargar el plugin y llama a Dispose al descargarlo.
+// Los servicios con [PluginService] los rellena Dalamud automáticamente.
 public sealed class Plugin : IDalamudPlugin
 {
     private const string Command = "/dressup";
@@ -101,7 +99,7 @@ public sealed class Plugin : IDalamudPlugin
         Log.Information("DressUpWFriends loaded.");
     }
 
-    /// <summary>Lee de Penumbra qué mods cambian ropa (en segundo plano: con muchos mods tarda un poco).</summary>
+    // Lee de Penumbra qué mods cambian ropa (en segundo plano: con muchos mods tarda un poco).
     private void ReloadMods()
     {
         if (catalogs is not { } loaded || Interlocked.Exchange(ref loadingMods, 1) == 1) return;
@@ -128,7 +126,7 @@ public sealed class Plugin : IDalamudPlugin
     private IReadOnlyList<IpcStatus> CheckDependencies() =>
         [penumbra.Check(), glamourer.Check(), customizePlus.Check()];
 
-    /// <summary>Índice del personaje propio en la tabla de objetos del juego (null si no hay sesión).</summary>
+    // Índice del personaje propio en la tabla de objetos del juego (null si no hay sesión).
     private static int? LocalPlayerIndex() => Objects.LocalPlayer?.ObjectIndex;
 
     private void ToggleMainWindow() => mainWindow.Toggle();
@@ -151,7 +149,7 @@ public sealed class Plugin : IDalamudPlugin
         transferNotifications.Update(ready && config.ShowTransferNotifications, files, bytes, sending);
     }
 
-    /// <summary>Tu personaje (solo en tu PC: el nombre nunca se manda, solo una etiqueta cifrada de la sesión).</summary>
+    // Tu personaje (solo en tu PC: el nombre nunca se manda, solo una etiqueta cifrada de la sesión).
     private static NearbyPlayer? LocalPlayer() =>
         Objects.LocalPlayer is { } me ? ToNearby(me) : null;
 

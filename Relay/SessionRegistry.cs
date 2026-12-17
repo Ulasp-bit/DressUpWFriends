@@ -4,13 +4,10 @@ using Microsoft.AspNetCore.SignalR;
 
 namespace DressUpWFriends.Relay;
 
-/// <summary>
-/// Guarda los códigos de pairing pendientes y las parejas activas (sesiones 1:1).
-///
-/// Privacidad: aquí solo hay ConnectionIds aleatorios. No se guardan nombres de personajes,
-/// mundos, ni nada que identifique a un jugador. Todo vive en memoria y desaparece al
-/// desconectarse (o al reiniciar el relay).
-/// </summary>
+// Guarda los códigos de pairing pendientes y las parejas activas (sesiones 1:1).
+// Privacidad: aquí solo hay ConnectionIds aleatorios. No se guardan nombres de personajes,
+// mundos, ni nada que identifique a un jugador. Todo vive en memoria y desaparece al
+// desconectarse (o al reiniciar el relay).
 public sealed class SessionRegistry(TimeProvider time)
 {
     // Sin 0/O ni 1/I/L para que el código no se confunda al dictarlo.
@@ -42,11 +39,9 @@ public sealed class SessionRegistry(TimeProvider time)
         }
     }
 
-    /// <summary>
-    /// Usa un código. Devuelve el ConnectionId del anfitrión (quien creó el código).
-    /// <paramref name="clientKey"/> identifica al cliente (su IP) solo para limitar intentos fallidos;
-    /// vive en memoria unos minutos y nunca se escribe en logs.
-    /// </summary>
+    // Usa un código. Devuelve el ConnectionId del anfitrión (quien creó el código).
+    // clientKey identifica al cliente (su IP) solo para limitar intentos fallidos;
+    // vive en memoria unos minutos y nunca se escribe en logs.
     public string Join(string code, string connectionId, string clientKey)
     {
         code = (code ?? "").Trim().ToUpperInvariant();
@@ -79,7 +74,7 @@ public sealed class SessionRegistry(TimeProvider time)
         lock (gate) return partners.GetValueOrDefault(connectionId);
     }
 
-    /// <summary>Termina la sesión de esta conexión (y limpia sus códigos). Devuelve a la pareja, si había.</summary>
+    // Termina la sesión de esta conexión (y limpia sus códigos). Devuelve a la pareja, si había.
     public string? End(string connectionId)
     {
         lock (gate)

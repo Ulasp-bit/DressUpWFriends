@@ -4,11 +4,9 @@ using Newtonsoft.Json.Linq;
 
 namespace DressUpWFriends.Plugin.Dressing;
 
-/// <summary>
-/// Lee el texto que Glamourer usa para compartir un look (base64 de un JSON comprimido con GZip y un
-/// byte de versión). Así se sabe qué lleva tu pareja sin preguntarle a Glamourer en tu PC (donde su
-/// estado puede estar bloqueado por otro plugin, como Mare).
-/// </summary>
+// Lee el texto que Glamourer usa para compartir un look (base64 de un JSON comprimido con GZip y un
+// byte de versión). Así se sabe qué lleva tu pareja sin preguntarle a Glamourer en tu PC (donde su
+// estado puede estar bloqueado por otro plugin, como Mare).
 public static class GlamourerShare
 {
     private const int MaxJsonBytes = 1024 * 1024;

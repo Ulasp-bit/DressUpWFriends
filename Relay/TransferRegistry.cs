@@ -4,10 +4,8 @@ using Microsoft.AspNetCore.SignalR;
 
 namespace DressUpWFriends.Relay;
 
-/// <summary>
-/// Un envío de archivo entre dos jugadores. El relay no guarda el archivo: solo coordina
-/// el momento en que la subida (PUT) y la descarga (GET) están conectadas a la vez.
-/// </summary>
+// Un envío de archivo entre dos jugadores. El relay no guarda el archivo: solo coordina
+// el momento en que la subida (PUT) y la descarga (GET) están conectadas a la vez.
 public sealed class Transfer
 {
     public required string Id { get; init; }
@@ -22,10 +20,10 @@ public sealed class Transfer
     public bool UploadClaimed { get; set; }
     public bool DownloadClaimed { get; set; }
 
-    /// <summary>Se completa cuando el receptor ya está conectado: entrega el stream donde escribir.</summary>
+    // Se completa cuando el receptor ya está conectado: entrega el stream donde escribir.
     public TaskCompletionSource<Stream> ReceiverReady { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    /// <summary>true = el archivo llegó completo; false = se canceló o falló.</summary>
+    // true = el archivo llegó completo; false = se canceló o falló.
     public TaskCompletionSource<bool> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public void Fail()
@@ -68,7 +66,7 @@ public sealed class TransferRegistry(TimeProvider time)
         }
     }
 
-    /// <summary>El receptor acepta: se generan los dos tokens de un solo uso (subida y descarga).</summary>
+    // El receptor acepta: se generan los dos tokens de un solo uso (subida y descarga).
     public Transfer Accept(string transferId, string connectionId)
     {
         lock (gate)
@@ -99,7 +97,7 @@ public sealed class TransferRegistry(TimeProvider time)
     public Transfer? ClaimUpload(string transferId, string? token) => Claim(transferId, token, upload: true);
     public Transfer? ClaimDownload(string transferId, string? token) => Claim(transferId, token, upload: false);
 
-    /// <summary>Quita el envío del registro (ya terminó, bien o mal).</summary>
+    // Quita el envío del registro (ya terminó, bien o mal).
     public void Complete(Transfer transfer, bool success)
     {
         lock (gate) transfers.Remove(transfer.Id);
@@ -107,7 +105,7 @@ public sealed class TransferRegistry(TimeProvider time)
         else transfer.Fail();
     }
 
-    /// <summary>Cuando alguien se desconecta o sale de la sesión, cancela todo lo suyo.</summary>
+    // Cuando alguien se desconecta o sale de la sesión, cancela todo lo suyo.
     public void CancelFor(string connectionId)
     {
         List<Transfer> cancelled;

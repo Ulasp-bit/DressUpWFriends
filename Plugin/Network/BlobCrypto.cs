@@ -3,12 +3,10 @@ using System.Security.Cryptography;
 
 namespace DressUpWFriends.Plugin.Network;
 
-/// <summary>
-/// Cifrado de archivos para el relay. Cada archivo usa una llave nueva y aleatoria (que viaja dentro
-/// del canal cifrado, nunca por el relay) y se parte en pedazos de 64 KB cifrados con AES-GCM.
-/// El número de pedazo y si es el último van como datos autenticados: no se pueden reordenar,
-/// quitar ni cortar sin que se note. Al final, además, se comprueba el SHA-256 del archivo.
-/// </summary>
+// Cifrado de archivos para el relay. Cada archivo usa una llave nueva y aleatoria (que viaja dentro
+// del canal cifrado, nunca por el relay) y se parte en pedazos de 64 KB cifrados con AES-GCM.
+// El número de pedazo y si es el último van como datos autenticados: no se pueden reordenar,
+// quitar ni cortar sin que se note. Al final, además, se comprueba el SHA-256 del archivo.
 public static class BlobCrypto
 {
     public const int ChunkSize = 64 * 1024;
@@ -18,14 +16,14 @@ public static class BlobCrypto
 
     public static byte[] NewKey() => RandomNumberGenerator.GetBytes(KeySize);
 
-    /// <summary>Tamaño cifrado de un archivo de <paramref name="plainSize"/> bytes.</summary>
+    // Tamaño cifrado de un archivo de plainSize bytes.
     public static long CipherSize(long plainSize)
     {
         var chunks = Math.Max(1, (plainSize + ChunkSize - 1) / ChunkSize);
         return plainSize + chunks * TagSize;
     }
 
-    /// <summary>Cifra <paramref name="source"/> (de tamaño conocido) y lo escribe en <paramref name="destination"/>.</summary>
+    // Cifra source (de tamaño conocido) y lo escribe en destination.
     public static async Task EncryptAsync(Stream source, long plainSize, Stream destination, byte[] key, CancellationToken ct = default)
     {
         using var aes = new AesGcm(key, TagSize);
@@ -41,10 +39,8 @@ public static class BlobCrypto
         }
     }
 
-    /// <summary>
-    /// Descifra exactamente <paramref name="cipherSize"/> bytes a <paramref name="destination"/> y devuelve el
-    /// SHA-256 (hex en mayúsculas) de lo descifrado. Lanza CryptographicException si algo fue alterado.
-    /// </summary>
+    // Descifra exactamente cipherSize bytes a destination y devuelve el
+    // SHA-256 (hex en mayúsculas) de lo descifrado. Lanza CryptographicException si algo fue alterado.
     public static async Task<string> DecryptAsync(Stream source, long cipherSize, Stream destination, byte[] key, CancellationToken ct = default)
     {
         if (cipherSize < TagSize) throw new CryptographicException("The file is too short.");

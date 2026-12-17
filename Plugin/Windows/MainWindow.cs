@@ -12,10 +12,8 @@ using Glamourer.Api.Enums;
 
 namespace DressUpWFriends.Plugin.Windows;
 
-/// <summary>
-/// Ventana principal. ImGui la dibuja en cada frame, así que aquí solo se dibuja: las llamadas a
-/// Glamourer (más caras) se hacen al abrir, al pulsar botones o tras un cambio, nunca en cada frame.
-/// </summary>
+// Ventana principal. ImGui la dibuja en cada frame, así que aquí solo se dibuja: las llamadas a
+// Glamourer (más caras) se hacen al abrir, al pulsar botones o tras un cambio, nunca en cada frame.
 public sealed partial class MainWindow : Window
 {
     private static Vector4 Green => Theme.Good;
@@ -158,10 +156,10 @@ public sealed partial class MainWindow : Window
 
     public override void OnClose() => StopHighlight();
 
-    /// <summary>Al descargar el plugin: no dejar ninguna fila resaltada.</summary>
+    // Al descargar el plugin: no dejar ninguna fila resaltada.
     public void Shutdown() => StopHighlight();
 
-    /// <summary>Para el log: qué acción hubo en el último cuadro lento (sin datos personales).</summary>
+    // Para el log: qué acción hubo en el último cuadro lento (sin datos personales).
     private string? lastAction;
 
     public override void Draw()
@@ -182,7 +180,7 @@ public sealed partial class MainWindow : Window
     private readonly List<(string Name, long Ms)> frameParts = [];
     private System.Diagnostics.Stopwatch frameWatch = new();
 
-    /// <summary>Partes dentro de una pestaña (para saber qué tardó).</summary>
+    // Partes dentro de una pestaña (para saber qué tardó).
     private T Timed<T>(string name, Func<T> work)
     {
         var start = frameWatch.ElapsedMilliseconds;
@@ -223,7 +221,7 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    /// <summary>Barra de páginas arriba y, debajo, la página elegida.</summary>
+    // Barra de páginas arriba y, debajo, la página elegida.
     private void DrawPages()
     {
         DrawHeader();
@@ -241,7 +239,7 @@ public sealed partial class MainWindow : Window
 
     // ---------------------------------------------------------------- Dress up
 
-    /// <summary>Caja de búsqueda dentro de un combobox; recibe el foco al abrirse para escribir directo.</summary>
+    // Caja de búsqueda dentro de un combobox; recibe el foco al abrirse para escribir directo.
     private static void SearchBox(string id, string hint, ref string text)
     {
         if (ImGui.IsWindowAppearing()) ImGui.SetKeyboardFocusHere();
@@ -249,10 +247,8 @@ public sealed partial class MainWindow : Window
         ImGui.InputTextWithHint(id, hint, ref text, 100);
     }
 
-    /// <summary>
-    /// Dos botones pegados que funcionan como interruptor (ocupa menos que dos radio buttons).
-    /// El activo se ve resaltado. <paramref name="second"/> = true si está elegido el segundo.
-    /// </summary>
+    // Dos botones pegados que funcionan como interruptor (ocupa menos que dos radio buttons).
+    // El activo se ve resaltado. second = true si está elegido el segundo.
     private static void DrawToggle(string id, ref bool second, string firstLabel, string secondLabel)
     {
         ImGui.PushID(id);
@@ -306,17 +302,17 @@ public sealed partial class MainWindow : Window
 
     // ---------------------------------------------------------------- Partner
 
-    /// <summary>El personaje que se está vistiendo, en tu pantalla: tú o tu pareja (si está cerca).</summary>
+    // El personaje que se está vistiendo, en tu pantalla: tú o tu pareja (si está cerca).
     private int? TargetIndex() => dressPartner ? link.PartnerIndex : localPlayerIndex();
 
 }
 
-/// <summary>Qué se muestra a la derecha de la lista de espacios.</summary>
+// Qué se muestra a la derecha de la lista de espacios.
 internal enum EditorView
 {
     GameItems,
     Mods,
 }
 
-/// <summary>Los catálogos del juego, que se cargan juntos en segundo plano.</summary>
+// Los catálogos del juego, que se cargan juntos en segundo plano.
 public sealed record Catalogs(ItemCatalog Items, DyeCatalog Dyes);

@@ -1,18 +1,14 @@
 namespace DressUpWFriends.Plugin.Mods;
 
-/// <summary>
-/// Nombre de la carpeta de la lista de Penumbra donde quedan los mods que te manda tu pareja.
-/// Lo escribe el usuario en los ajustes; aquí se limpia para que Penumbra siempre lo acepte.
-/// </summary>
+// Nombre de la carpeta de la lista de Penumbra donde quedan los mods que te manda tu pareja.
+// Lo escribe el usuario en los ajustes; aquí se limpia para que Penumbra siempre lo acepte.
 public static class PenumbraFolder
 {
     public const string Default = "DressUpWFriends";
     public const int MaxLength = 64;
 
-    /// <summary>
-    /// Quita espacios sobrantes, caracteres de control y barras sueltas. "/" separa subcarpetas
-    /// ("Friends/DressUp"); "\" cuenta igual. Vacío vuelve al nombre por defecto.
-    /// </summary>
+    // Quita espacios sobrantes, caracteres de control y barras sueltas. "/" separa subcarpetas
+    // ("Friends/DressUp"); "\" cuenta igual. Vacío vuelve al nombre por defecto.
     public static string Clean(string? input)
     {
         if (string.IsNullOrWhiteSpace(input)) return Default;

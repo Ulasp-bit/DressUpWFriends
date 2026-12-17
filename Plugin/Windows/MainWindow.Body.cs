@@ -14,10 +14,8 @@ namespace DressUpWFriends.Plugin.Windows;
 
 public sealed partial class MainWindow
 {
-    /// <summary>
-    /// El cuerpo con Customize+: uno de tus perfiles (o el tuyo) y el tamaño general, como perfil
-    /// temporal. Tus perfiles guardados nunca se cambian; "Revert all changes" lo quita.
-    /// </summary>
+    // El cuerpo con Customize+: uno de tus perfiles (o el tuyo) y el tamaño general, como perfil
+    // temporal. Tus perfiles guardados nunca se cambian; "Revert all changes" lo quita.
     private void DrawBodyEditor(int index)
     {
         Theme.Heading("Profile");
@@ -88,18 +86,14 @@ public sealed partial class MainWindow
         ("Tail", "n_sippo_a"), ("Ears", "j_mimi_l"),
     ];
 
-    /// <summary>
-    /// El editor de huesos, pegado a la derecha de la ventana principal. Cada cambio se ve al momento
-    /// (se manda a C+ como perfil temporal, a lo sumo cada 33 ms y al soltar).
-    /// </summary>
-    /// <summary>Los huesos, dentro de la página de Customize+ (antes era una ventana aparte).</summary>
+    // El editor de huesos, pegado a la derecha de la ventana principal. Cada cambio se ve al momento
+    // (se manda a C+ como perfil temporal, a lo sumo cada 33 ms y al soltar).
+    // Los huesos, dentro de la página de Customize+ (antes era una ventana aparte).
     private enum BoneMode { Position, Rotation, Scale }
     private BoneMode boneMode = BoneMode.Scale;
 
-    /// <summary>
-    /// Los huesos, como en Customize+: modo (Position / Rotation / Scale), una tabla con X, Y, Z (y All para
-    /// escala) en columnas de color y el nombre del hueso a la derecha, agrupados por familia.
-    /// </summary>
+    // Los huesos, como en Customize+: modo (Position / Rotation / Scale), una tabla con X, Y, Z (y All para
+    // escala) en columnas de color y el nombre del hueso a la derecha, agrupados por familia.
     private void DrawBonesPanel(int index)
     {
         if (skeletonBones is null || DateTime.UtcNow > skeletonReadAt)
@@ -127,7 +121,7 @@ public sealed partial class MainWindow
         FlushBone(index);
     }
 
-    /// <summary>Modo de edición, espejo, solo cambiados y buscador, en una línea.</summary>
+    // Modo de edición, espejo, solo cambiados y buscador, en una línea.
     private void DrawBoneToolbar()
     {
         foreach (var mode in Enum.GetValues<BoneMode>())
@@ -224,7 +218,7 @@ public sealed partial class MainWindow
         ImGui.EndChild();
     }
 
-    /// <summary>Una fila: reiniciar, X, Y, Z (y All en escala) y el nombre del hueso.</summary>
+    // Una fila: reiniciar, X, Y, Z (y All en escala) y el nombre del hueso.
     private void DrawBone(BoneInfo bone)
     {
         ImGui.PushID(bone.Code);
@@ -276,7 +270,7 @@ public sealed partial class MainWindow
         ImGui.PopID();
     }
 
-    /// <summary>Celda de un eje: campo arrastrable teñido del color del eje (rojo X, verde Y, azul Z, violeta All).</summary>
+    // Celda de un eje: campo arrastrable teñido del color del eje (rojo X, verde Y, azul Z, violeta All).
     private static bool AxisCell(string id, Vector4 tint, ref float value, float speed, float min, float max, string format)
     {
         ImGui.TableNextColumn();
@@ -306,7 +300,7 @@ public sealed partial class MainWindow
         pendingBone = (bone, value, mirror);
     }
 
-    /// <summary>Manda el hueso pendiente a C+: a lo sumo cada 33 ms mientras se arrastra, y siempre al soltar.</summary>
+    // Manda el hueso pendiente a C+: a lo sumo cada 33 ms mientras se arrastra, y siempre al soltar.
     private void FlushBone(int index, bool force = false)
     {
         if (pendingBone is not { } p) return;
@@ -320,7 +314,7 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>Buscador fuera de un combobox (no roba el foco).</summary>
+    // Buscador fuera de un combobox (no roba el foco).
     private static void SearchBoxInline(string id, string hint, ref string text)
     {
         ImGui.SetNextItemWidth(-1);

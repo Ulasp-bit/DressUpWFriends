@@ -3,18 +3,16 @@ using Newtonsoft.Json.Linq;
 
 namespace DressUpWFriends.Plugin.Mods;
 
-/// <summary>Un archivo por su contenido: SHA-256 (hex en mayúsculas) y tamaño.</summary>
+// Un archivo por su contenido: SHA-256 (hex en mayúsculas) y tamaño.
 public readonly record struct FileRef(string Hash, long Size);
 
-/// <summary>
-/// Lo que hace falta para ver un mod puesto, sin el mod instalado: qué archivo (por hash) va en cada
-/// ruta del juego, y qué rutas se cambian por otras del juego (swaps). Los archivos viajan aparte,
-/// cifrados, y solo los que el otro no tenga ya.
-/// </summary>
+// Lo que hace falta para ver un mod puesto, sin el mod instalado: qué archivo (por hash) va en cada
+// ruta del juego, y qué rutas se cambian por otras del juego (swaps). Los archivos viajan aparte,
+// cifrados, y solo los que el otro no tenga ya.
 public sealed record ModPack(string Directory, string Name, IReadOnlyDictionary<string, FileRef> Files, IReadOnlyDictionary<string, string> Swaps,
     IReadOnlyList<JObject>? Meta = null)
 {
-    /// <summary>Metadatos de Penumbra que se aceptan (todos son de cómo se ve un personaje).</summary>
+    // Metadatos de Penumbra que se aceptan (todos son de cómo se ve un personaje).
     public static readonly IReadOnlySet<string> MetaTypes = new HashSet<string>(StringComparer.Ordinal)
         { "Imc", "Eqdp", "Eqp", "Est", "Gmp", "Rsp", "GlobalEqp", "Atch", "Shp", "Atr" };
     public const int MaxMeta = 4000;
@@ -25,7 +23,7 @@ public sealed record ModPack(string Directory, string Name, IReadOnlyDictionary<
 
     public const int MaxFiles = 2000;
     public const int MaxNameChars = 260;
-    /// <summary>Cabe en un envío del relay ya cifrado.</summary>
+    // Cabe en un envío del relay ya cifrado.
     public const long MaxFileBytes = Protocol.Limits.MaxBlobBytes - 8L * 1024 * 1024;
     public const long MaxTotalBytes = 1024L * 1024 * 1024;
 
@@ -40,14 +38,14 @@ public sealed record ModPack(string Directory, string Name, IReadOnlyDictionary<
         ["meta"] = new JArray(Manipulations),
     };
 
-    /// <summary>Un metadato con forma válida: {"Type": tipo conocido, "Manipulation": {...}}, y no enorme.</summary>
+    // Un metadato con forma válida: {"Type": tipo conocido, "Manipulation": {...}}, y no enorme.
     public static bool IsValidMeta(JToken? token) =>
         token is JObject { Count: 2 } m
         && m["Type"]?.Type == JTokenType.String && MetaTypes.Contains(m["Type"]!.Value<string>()!)
         && m["Manipulation"] is JObject
         && m.ToString(Newtonsoft.Json.Formatting.None).Length <= MaxMetaChars;
 
-    /// <summary>El paquete validado, o null si trae algo raro (rutas fuera de lo permitido, tamaños, etc.).</summary>
+    // El paquete validado, o null si trae algo raro (rutas fuera de lo permitido, tamaños, etc.).
     public static ModPack? FromJson(JToken? token)
     {
         if (token is not JObject json) return null;

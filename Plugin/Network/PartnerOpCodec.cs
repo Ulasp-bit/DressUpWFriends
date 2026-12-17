@@ -6,16 +6,14 @@ using Newtonsoft.Json.Linq;
 
 namespace DressUpWFriends.Plugin.Network;
 
-/// <summary>Una orden de la pareja, ya validada.</summary>
+// Una orden de la pareja, ya validada.
 public abstract record PartnerOp;
 
-/// <summary>Poner una prenda con tintes, o (DyeOnly) solo cambiar los tintes de la que ya lleva.</summary>
+// Poner una prenda con tintes, o (DyeOnly) solo cambiar los tintes de la que ya lleva.
 public sealed record DressOp(EquipSlot Slot, ulong ItemId, byte Dye1, byte Dye2, bool DyeOnly) : PartnerOp;
 
-/// <summary>
-/// Prenda con un mod de Penumbra (o, con OptionsOnly, solo cambiar las opciones del mod).
-/// Con <paramref name="Bundle"/>, el mod viene entero para instalarlo (la lista de sus archivos viaja aparte).
-/// </summary>
+// Prenda con un mod de Penumbra (o, con OptionsOnly, solo cambiar las opciones del mod).
+// Con Bundle, el mod viene entero para instalarlo (la lista de sus archivos viaja aparte).
 public sealed record ModOp(EquipSlot Slot, string Directory, string Name, ulong ItemId, byte Dye1, byte Dye2,
     IReadOnlyDictionary<string, IReadOnlyList<string>>? Options, bool OptionsOnly, BundleRef? Bundle = null) : PartnerOp;
 
@@ -23,18 +21,16 @@ public sealed record AdvancedDyesOp(IReadOnlyDictionary<MaterialRow, RowValues> 
 
 public sealed record ResetDyesOp(IReadOnlyList<MaterialRow> Rows) : PartnerOp;
 
-/// <summary>Perfil de C+ completo para ponerse (ya armado por la pareja), o null para quitarlo.</summary>
+// Perfil de C+ completo para ponerse (ya armado por la pareja), o null para quitarlo.
 public sealed record BodyOp(string? ProfileJson) : PartnerOp;
 
 public sealed record RevertOp : PartnerOp;
 
-/// <summary>En un choque entre dos mods puestos, que este se vea.</summary>
+// En un choque entre dos mods puestos, que este se vea.
 public sealed record PreferModOp(string Directory, string Name) : PartnerOp;
 
-/// <summary>
-/// Convierte órdenes a JSON (en el plugin de quien viste) y de vuelta (en el de quien es vestido).
-/// Lo que llega viene de otra persona: se valida todo y cualquier cosa rara hace que la orden se descarte.
-/// </summary>
+// Convierte órdenes a JSON (en el plugin de quien viste) y de vuelta (en el de quien es vestido).
+// Lo que llega viene de otra persona: se valida todo y cualquier cosa rara hace que la orden se descarte.
 public static class PartnerOpCodec
 {
     public const int MaxTextChars = 260;
@@ -98,7 +94,7 @@ public static class PartnerOpCodec
         return json;
     }
 
-    /// <summary>La orden validada, o null si no se conoce o trae algo inválido.</summary>
+    // La orden validada, o null si no se conoce o trae algo inválido.
     public static PartnerOp? Decode(JObject json)
     {
         try
@@ -202,7 +198,7 @@ public static class PartnerOpCodec
             : null;
     }
 
-    /// <summary>Roughness/metalness: un número entre 0 y 1, o nada (NaN = no cambiar).</summary>
+    // Roughness/metalness: un número entre 0 y 1, o nada (NaN = no cambiar).
     private static float? Number(JToken? token)
     {
         if (token is null || token.Type == JTokenType.Null) return float.NaN;

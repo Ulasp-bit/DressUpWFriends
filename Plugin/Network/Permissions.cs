@@ -2,7 +2,7 @@ using Newtonsoft.Json.Linq;
 
 namespace DressUpWFriends.Plugin.Network;
 
-/// <summary>Las órdenes que la pareja puede mandar (una por cada forma de vestir).</summary>
+// Las órdenes que la pareja puede mandar (una por cada forma de vestir).
 public static class PartnerOps
 {
     public const string Dress = "dress";                 // poner una prenda (con tintes)
@@ -17,10 +17,8 @@ public static class PartnerOps
     public const string RevertAll = "revertAll";
 }
 
-/// <summary>
-/// Qué le dejas cambiarte a tu pareja. Cada orden que llega se comprueba aquí: si no está permitida
-/// (o no se conoce), no se hace nada. Volver a como estabas siempre está permitido.
-/// </summary>
+// Qué le dejas cambiarte a tu pareja. Cada orden que llega se comprueba aquí: si no está permitida
+// (o no se conoce), no se hace nada. Volver a como estabas siempre está permitido.
 public sealed record Permissions
 {
     public bool Gear { get; set; } = true;
@@ -43,7 +41,7 @@ public sealed record Permissions
 
     public JObject ToJson() => new() { ["gear"] = Gear, ["dyes"] = Dyes, ["mods"] = Mods, ["body"] = Body };
 
-    /// <summary>Lo que no venga como true/false se toma como "no".</summary>
+    // Lo que no venga como true/false se toma como "no".
     public static Permissions FromJson(JObject? json) => new()
     {
         Gear = Flag(json, "gear"), Dyes = Flag(json, "dyes"), Mods = Flag(json, "mods"), Body = Flag(json, "body"),

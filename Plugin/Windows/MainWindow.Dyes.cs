@@ -14,10 +14,8 @@ namespace DressUpWFriends.Plugin.Windows;
 
 public sealed partial class MainWindow
 {
-    /// <summary>
-    /// La ventana de tintes avanzados, pegada al lado derecho de la principal y de su misma altura.
-    /// Se llama desde Draw (dentro de la ventana principal, para saber su posición y tamaño).
-    /// </summary>
+    // La ventana de tintes avanzados, pegada al lado derecho de la principal y de su misma altura.
+    // Se llama desde Draw (dentro de la ventana principal, para saber su posición y tamaño).
     private void DrawSideDyes()
     {
         if (sideDyes is not { } side) return;
@@ -36,11 +34,9 @@ public sealed partial class MainWindow
 
     // ---------------------------------------------------------------- Body (Customize+)
 
-    /// <summary>
-    /// Tintes avanzados, como la tabla de Glamourer: pestañas de material, filas con sus colores reales
-    /// (leídos de la tarjeta gráfica), roughness/metalness, copiar/pegar/reiniciar y una "mirilla" que
-    /// resalta la parte de la prenda a la que afecta la fila mientras el mouse está encima.
-    /// </summary>
+    // Tintes avanzados, como la tabla de Glamourer: pestañas de material, filas con sus colores reales
+    // (leídos de la tarjeta gráfica), roughness/metalness, copiar/pegar/reiniciar y una "mirilla" que
+    // resalta la parte de la prenda a la que afecta la fila mientras el mouse está encima.
     private void DrawAdvancedDyes(int index, CatalogItem? currentItem)
     {
         if (currentItem is null)
@@ -165,7 +161,7 @@ public sealed partial class MainWindow
         ImGui.PopID();
     }
 
-    /// <summary>La última fila: copiar, pegar o reiniciar el material completo.</summary>
+    // La última fila: copiar, pegar o reiniciar el material completo.
     private void DrawAllRowsLine(int index, ColorTable table, int columns)
     {
         ImGui.TableNextRow();
@@ -213,18 +209,16 @@ public sealed partial class MainWindow
         return changed;
     }
 
-    /// <summary>Lo que se muestra de una fila: lo que acabamos de cambiar o, si no, lo que tiene el juego.</summary>
+    // Lo que se muestra de una fila: lo que acabamos de cambiar o, si no, lo que tiene el juego.
     private RowValues DisplayValues(MaterialRow row, ColorTable table)
     {
         if (pendingDye is { } p && p.Row == row) return p.Values;
         return localEdits.TryGetValue(row, out var edited) ? edited : table.Rows[row.Row];
     }
 
-    /// <summary>
-    /// Mientras se arrastra un color, el cambio se pinta al momento directo en la tabla de la GPU (como la
-    /// mirilla), sin pasar por Glamourer, así la ropa no parpadea. A Glamourer se le manda una sola vez,
-    /// cuando se suelta el mouse (ver <see cref="ApplyPendingDye"/>).
-    /// </summary>
+    // Mientras se arrastra un color, el cambio se pinta al momento directo en la tabla de la GPU (como la
+    // mirilla), sin pasar por Glamourer, así la ropa no parpadea. A Glamourer se le manda una sola vez,
+    // cuando se suelta el mouse (ver ApplyPendingDye).
     private void QueueDye(MaterialRow row, RowValues values, bool legacy)
     {
         var index = TargetIndex() ?? -1;
@@ -245,7 +239,7 @@ public sealed partial class MainWindow
         GameColorTables.Replace(address, row.Slot, row.Material, painted);
     }
 
-    /// <summary>Manda el color pendiente a Glamourer cuando ya no se está arrastrando nada (o si se fuerza).</summary>
+    // Manda el color pendiente a Glamourer cuando ya no se está arrastrando nada (o si se fuerza).
     private void ApplyPendingDye(int index, bool force = false)
     {
         if (pendingDye is not { } p || index < 0) return;
@@ -260,7 +254,7 @@ public sealed partial class MainWindow
         liveTablesRefreshAt = DateTime.UtcNow.AddMilliseconds(300);
     }
 
-    /// <summary>Tras pegar o reiniciar: mostrar el resultado y volver a leer el estado.</summary>
+    // Tras pegar o reiniciar: mostrar el resultado y volver a leer el estado.
     private void DyeAction(ActionResult result, IEnumerable<(MaterialRow Row, RowValues Values)> applied)
     {
         lastResult = (result.Message, result.IsError, null);
@@ -270,7 +264,7 @@ public sealed partial class MainWindow
         liveTablesRefreshAt = DateTime.UtcNow.AddMilliseconds(300);
     }
 
-    /// <summary>Lee las tablas de colores del juego, como mucho una vez por segundo (y nunca mientras resaltamos).</summary>
+    // Lee las tablas de colores del juego, como mucho una vez por segundo (y nunca mientras resaltamos).
     private void RefreshLiveTables(int index)
     {
         if (highlighted is not null && liveTables is not null) return;
@@ -283,11 +277,9 @@ public sealed partial class MainWindow
         if (pendingDye is null) localEdits.Clear(); // ya vienen en la tabla
     }
 
-    /// <summary>
-    /// La mirilla: mientras el mouse está encima, la fila cambia de color en arcoíris. Se pinta directo en
-    /// la tabla de colores de la GPU (como Glamourer), sin tocar el estado de Glamourer, así que la ropa
-    /// no parpadea. Al salir, se vuelve a poner la tabla original. Se llama al final de cada Draw.
-    /// </summary>
+    // La mirilla: mientras el mouse está encima, la fila cambia de color en arcoíris. Se pinta directo en
+    // la tabla de colores de la GPU (como Glamourer), sin tocar el estado de Glamourer, así que la ropa
+    // no parpadea. Al salir, se vuelve a poner la tabla original. Se llama al final de cada Draw.
     private void UpdateHighlight()
     {
         var index = TargetIndex();

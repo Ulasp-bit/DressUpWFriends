@@ -4,19 +4,15 @@ using System.Text;
 
 namespace DressUpWFriends.Plugin.Network;
 
-/// <summary>
-/// Cifrado de extremo a extremo entre los dos plugins. El relay solo ve texto cifrado.
-///
-/// Cómo funciona:
-/// 1. Cada sesión crea un par de llaves nuevo (ECDH P-256) y manda su llave pública por el relay.
-/// 2. Con la llave del otro, los dos calculan el mismo secreto (sin que viaje por la red).
-/// 3. De ese secreto salen (HKDF-SHA256): una llave AES-256-GCM para cada dirección, una llave para
-///    las "etiquetas de identidad" y el código de verificación.
-/// 4. Los jugadores comparan el código de verificación. Si el relay hubiera puesto sus propias llaves
-///    en medio, los códigos no coincidirían.
-///
-/// Cada mensaje lleva un contador: un mensaje repetido, viejo, alterado o devuelto se rechaza.
-/// </summary>
+// Cifrado de extremo a extremo entre los dos plugins. El relay solo ve texto cifrado.
+// Cómo funciona:
+// 1. Cada sesión crea un par de llaves nuevo (ECDH P-256) y manda su llave pública por el relay.
+// 2. Con la llave del otro, los dos calculan el mismo secreto (sin que viaje por la red).
+// 3. De ese secreto salen (HKDF-SHA256): una llave AES-256-GCM para cada dirección, una llave para
+// las "etiquetas de identidad" y el código de verificación.
+// 4. Los jugadores comparan el código de verificación. Si el relay hubiera puesto sus propias llaves
+// en medio, los códigos no coincidirían.
+// Cada mensaje lleva un contador: un mensaje repetido, viejo, alterado o devuelto se rechaza.
 public sealed class SecureChannel : IDisposable
 {
     private const int KeySize = 32;
@@ -35,15 +31,15 @@ public sealed class SecureChannel : IDisposable
 
     public SecureChannel() => publicKey = ecdh.ExportSubjectPublicKeyInfo();
 
-    /// <summary>Nuestra llave pública (base64), para mandarla al otro.</summary>
+    // Nuestra llave pública (base64), para mandarla al otro.
     public string PublicKey => Convert.ToBase64String(publicKey);
 
-    /// <summary>Código para comparar entre los dos jugadores (por ejemplo "K7P-2QX"), o null antes del intercambio.</summary>
+    // Código para comparar entre los dos jugadores (por ejemplo "K7P-2QX"), o null antes del intercambio.
     public string? VerificationCode { get; private set; }
 
     public bool IsEstablished => sender is not null;
 
-    /// <summary>Recibe la llave pública del otro y prepara las llaves. Lanza CryptographicException si no sirve.</summary>
+    // Recibe la llave pública del otro y prepara las llaves. Lanza CryptographicException si no sirve.
     public void Establish(string peerPublicKey)
     {
         if (IsEstablished) throw new InvalidOperationException("The channel is already established.");
@@ -75,7 +71,7 @@ public sealed class SecureChannel : IDisposable
         CryptographicOperations.ZeroMemory(keys);
     }
 
-    /// <summary>Cifra un mensaje. Resultado en base64: contador (8) + texto cifrado + etiqueta (16).</summary>
+    // Cifra un mensaje. Resultado en base64: contador (8) + texto cifrado + etiqueta (16).
     public string Encrypt(string plaintext)
     {
         if (sender is null) throw new InvalidOperationException("The channel is not established yet.");
@@ -87,7 +83,7 @@ public sealed class SecureChannel : IDisposable
         return Convert.ToBase64String(output);
     }
 
-    /// <summary>Descifra un mensaje del otro. Lanza CryptographicException si es falso, alterado o repetido.</summary>
+    // Descifra un mensaje del otro. Lanza CryptographicException si es falso, alterado o repetido.
     public string Decrypt(string payload)
     {
         if (receiver is null) throw new InvalidOperationException("The channel is not established yet.");
@@ -106,10 +102,8 @@ public sealed class SecureChannel : IDisposable
         return Encoding.UTF8.GetString(data);
     }
 
-    /// <summary>
-    /// Etiqueta de un personaje (nombre + mundo) que solo tiene sentido dentro de esta sesión. Sirve para
-    /// encontrar a la pareja entre los jugadores cercanos sin mandar nunca su nombre por la red.
-    /// </summary>
+    // Etiqueta de un personaje (nombre + mundo) que solo tiene sentido dentro de esta sesión. Sirve para
+    // encontrar a la pareja entre los jugadores cercanos sin mandar nunca su nombre por la red.
     public string IdentityTag(string name, ushort worldId)
     {
         if (identityKey is null) throw new InvalidOperationException("The channel is not established yet.");

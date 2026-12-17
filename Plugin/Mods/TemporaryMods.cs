@@ -3,17 +3,14 @@ using Penumbra.Api.Enums;
 
 namespace DressUpWFriends.Plugin.Mods;
 
-/// <summary>
-/// Los mods que te mandó tu pareja y se instalaron en tu Penumbra "de prestado". Tienen que estar en tu
-/// carpeta de Penumbra (si no, Mare no los sincroniza), pero solo se quedan si guardas el look: los demás
-/// se borran al terminar la sesión con tu pareja (y, por si acaso, al cerrar sesión o el juego). La lista vive en la configuración, así que si el juego se cierra
-/// de golpe, se borran la próxima vez.
-///
-/// Solo se borran carpetas que creó el plugin (las anota al instalarlas); nunca un mod que ya tenías.
-/// </summary>
+// Los mods que te mandó tu pareja y se instalaron en tu Penumbra "de prestado". Tienen que estar en tu
+// carpeta de Penumbra (si no, Mare no los sincroniza), pero solo se quedan si guardas el look: los demás
+// se borran al terminar la sesión con tu pareja (y, por si acaso, al cerrar sesión o el juego). La lista vive en la configuración, así que si el juego se cierra
+// de golpe, se borran la próxima vez.
+// Solo se borran carpetas que creó el plugin (las anota al instalarlas); nunca un mod que ya tenías.
 public sealed class TemporaryMods(Configuration config, Action save, PenumbraIpc penumbra)
 {
-    /// <summary>Los que ya estaban anotados al abrir el juego: quedaron de una vez anterior.</summary>
+    // Los que ya estaban anotados al abrir el juego: quedaron de una vez anterior.
     private readonly List<string> leftovers = config.TemporaryMods.ToList();
     private DateTime nextTry;
 
@@ -24,7 +21,7 @@ public sealed class TemporaryMods(Configuration config, Action save, PenumbraIpc
         save();
     }
 
-    /// <summary>Guardaste un look con ese mod: se queda para siempre.</summary>
+    // Guardaste un look con ese mod: se queda para siempre.
     public void Keep(string directory)
     {
         if (config.TemporaryMods.Remove(directory)) save();
@@ -49,10 +46,8 @@ public sealed class TemporaryMods(Configuration config, Action save, PenumbraIpc
         catch (UnauthorizedAccessException) { return false; }
     }
 
-    /// <summary>
-    /// Al empezar: borra los que quedaron de una vez anterior (juego cerrado de golpe). Se intenta hasta
-    /// que Penumbra responda.
-    /// </summary>
+    // Al empezar: borra los que quedaron de una vez anterior (juego cerrado de golpe). Se intenta hasta
+    // que Penumbra responda.
     public void RemoveLeftovers()
     {
         if (leftovers.Count == 0 || DateTime.UtcNow < nextTry) return;
@@ -60,11 +55,11 @@ public sealed class TemporaryMods(Configuration config, Action save, PenumbraIpc
         if (Remove(leftovers.Where(config.TemporaryMods.Contains).ToList())) leftovers.Clear();
     }
 
-    /// <summary>Borra todos los temporales. false si Penumbra no está para hacerlo (queda para después).</summary>
+    // Borra todos los temporales. false si Penumbra no está para hacerlo (queda para después).
     public bool RemoveAll(IReadOnlyCollection<string>? except = null) =>
         Remove(config.TemporaryMods.Where(d => except is null || !except.Contains(d)).ToList());
 
-    /// <summary>Borra solo ese (de Penumbra si lo tiene, si no la carpeta). false si Penumbra no está.</summary>
+    // Borra solo ese (de Penumbra si lo tiene, si no la carpeta). false si Penumbra no está.
     public bool RemoveOne(string directory) => Remove([directory]);
 
     private bool Remove(List<string> directories)

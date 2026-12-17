@@ -3,14 +3,12 @@ using Dalamud.Bindings.ImGui;
 
 namespace DressUpWFriends.Plugin.Windows;
 
-/// <summary>
-/// Paleta "Morado Cyberpunk" (la de la terminal del usuario) y piezas de estilo de la ventana (solo dentro de ella: el resto de Dalamud no cambia).
-/// Referencias del usuario: Synastry (sobrio), Slappy &amp; Grabby (secciones con franja), Character
-/// Select+ (un botón principal llamativo), GatherBuddy (chips redondeados).
-/// </summary>
+// Paleta "Morado Cyberpunk" (la de la terminal del usuario) y piezas de estilo de la ventana (solo dentro de ella: el resto de Dalamud no cambia).
+// Referencias del usuario: Synastry (sobrio), Slappy & Grabby (secciones con franja), Character
+// Select+ (un botón principal llamativo), GatherBuddy (chips redondeados).
 public static class Theme
 {
-    /// <summary>El tema elegido en los ajustes (por defecto, "Morado Cyberpunk" de la terminal del usuario).</summary>
+    // El tema elegido en los ajustes (por defecto, "Morado Cyberpunk" de la terminal del usuario).
     public static ThemePalette Current { get; set; } = ThemePresets.Default;
 
     // Los nombres de siempre (Violet, Lilac...) apuntan al color de acento del tema actual.
@@ -36,7 +34,7 @@ public static class Theme
 
     public static Vector4 WithAlpha(Vector4 color, float alpha) => color with { W = color.W * alpha };
 
-    /// <summary>Los colores de ImGui que cambia el tema (se arman con el tema actual).</summary>
+    // Los colores de ImGui que cambia el tema (se arman con el tema actual).
     private static (ImGuiCol Col, Vector4 Color)[] Colors() =>
     [
         (ImGuiCol.WindowBg, Background), (ImGuiCol.ChildBg, Current.ChildBg), (ImGuiCol.PopupBg, Panel),
@@ -60,7 +58,7 @@ public static class Theme
         (ImGuiStyleVar.ScrollbarRounding, 6),
     ];
 
-    /// <summary>Pone la paleta (antes de abrir la ventana). Devuelve cuántos colores/estilos quitar después.</summary>
+    // Pone la paleta (antes de abrir la ventana). Devuelve cuántos colores/estilos quitar después.
     public static (int Colors, int Vars) Push()
     {
         var colors = Colors();
@@ -77,7 +75,7 @@ public static class Theme
         ImGui.PopStyleColor(pushed.Colors);
     }
 
-    /// <summary>Título de sección plegable: franja violeta a la izquierda y título en mayúsculas.</summary>
+    // Título de sección plegable: franja violeta a la izquierda y título en mayúsculas.
     public static bool Section(string title, string id)
     {
         ImGui.PushStyleColor(ImGuiCol.Text, Lilac);
@@ -89,7 +87,7 @@ public static class Theme
         return open;
     }
 
-    /// <summary>Encabezado fijo (no se pliega) con la misma franja: para lo que debe estar siempre a mano.</summary>
+    // Encabezado fijo (no se pliega) con la misma franja: para lo que debe estar siempre a mano.
     public static void Heading(string title)
     {
         ImGui.Spacing();
@@ -102,10 +100,10 @@ public static class Theme
         ImGui.Separator();
     }
 
-    /// <summary>Etiqueta en mayúsculas y color suave (encabezados pequeños, como en Character Select+).</summary>
+    // Etiqueta en mayúsculas y color suave (encabezados pequeños, como en Character Select+).
     public static void Label(string text) => ImGui.TextColored(TextSoft, text.ToUpperInvariant());
 
-    /// <summary>Chip redondeado con un punto de color (estado). Devuelve true si se hizo clic.</summary>
+    // Chip redondeado con un punto de color (estado). Devuelve true si se hizo clic.
     public static bool Chip(string text, Vector4 dot, string id)
     {
         var height = ImGui.GetFrameHeight();
@@ -122,7 +120,7 @@ public static class Theme
         return clicked;
     }
 
-    /// <summary>El botón principal (violeta sólido). Solo uno por pantalla.</summary>
+    // El botón principal (violeta sólido). Solo uno por pantalla.
     public static bool PrimaryButton(string label, Vector2 size = default)
     {
         ImGui.PushStyleColor(ImGuiCol.Button, Violet);
@@ -134,7 +132,7 @@ public static class Theme
         return clicked;
     }
 
-    /// <summary>Interruptor de dos lados en forma de píldora; el lado elegido va en violeta.</summary>
+    // Interruptor de dos lados en forma de píldora; el lado elegido va en violeta.
     public static void Pill(string id, ref bool second, string firstLabel, string secondLabel)
     {
         var height = ImGui.GetFrameHeight();

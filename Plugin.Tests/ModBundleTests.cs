@@ -111,7 +111,7 @@ public class ModBundleTests : IDisposable
         Assert.Equal(bundle.Files.Count, store.ReadBundle(reference)!.Files.Count);
     }
 
-    /// <summary>Lo que hace tu pareja: recibe los archivos (aquí, copiándolos a su caché) e instala.</summary>
+    // Lo que hace tu pareja: recibe los archivos (aquí, copiándolos a su caché) e instala.
     private static (FileStore Store, ModBundle Bundle) Receive(FileStore sender, ModBundle bundle, string cache)
     {
         var receiver = new FileStore(cache);

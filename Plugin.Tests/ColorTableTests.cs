@@ -5,7 +5,7 @@ namespace DressUpWFriends.Plugin.Tests;
 
 public class ColorTableTests
 {
-    /// <summary>Textura de Dawntrail: 32 filas de 32 valores (8 píxeles × 4 canales).</summary>
+    // Textura de Dawntrail: 32 filas de 32 valores (8 píxeles × 4 canales).
     private static Half[] DawntrailTable()
     {
         var data = new Half[32 * 32];

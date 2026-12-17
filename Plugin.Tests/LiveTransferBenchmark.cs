@@ -6,10 +6,8 @@ using Xunit.Abstractions;
 
 namespace DressUpWFriends.Plugin.Tests;
 
-/// <summary>
-/// Mide cuánto tarda un "mod típico" por el relay real. Solo corre con DUWF_LIVE_BENCH=1
-/// (usa la red y el servidor de verdad). DUWF_BENCH_PARALLEL elige cuántos archivos van a la vez.
-/// </summary>
+// Mide cuánto tarda un "mod típico" por el relay real. Solo corre con DUWF_LIVE_BENCH=1
+// (usa la red y el servidor de verdad). DUWF_BENCH_PARALLEL elige cuántos archivos van a la vez.
 public class LiveTransferBenchmark(ITestOutputHelper output)
 {
     [Fact]

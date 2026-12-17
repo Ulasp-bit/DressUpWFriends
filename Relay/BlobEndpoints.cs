@@ -2,11 +2,9 @@ using DressUpWFriends.Shared;
 
 namespace DressUpWFriends.Relay;
 
-/// <summary>
-/// El "tubo" de archivos. El receptor hace GET y se queda esperando; el emisor hace PUT, y lo que
-/// sube se copia directo a la respuesta del receptor. Nada se escribe en disco y en memoria solo
-/// hay un buffer pequeño a la vez, así que un archivo de 200 MB no ocupa 200 MB de RAM.
-/// </summary>
+// El "tubo" de archivos. El receptor hace GET y se queda esperando; el emisor hace PUT, y lo que
+// sube se copia directo a la respuesta del receptor. Nada se escribe en disco y en memoria solo
+// hay un buffer pequeño a la vez, así que un archivo de 200 MB no ocupa 200 MB de RAM.
 public static class BlobEndpoints
 {
     public const string TokenHeader = Protocol.TransferTokenHeader;
@@ -89,7 +87,7 @@ public static class BlobEndpoints
         return Results.NoContent();
     }
 
-    /// <summary>Copia exactamente <paramref name="size"/> bytes. Si llegan más o menos, devuelve false.</summary>
+    // Copia exactamente size bytes. Si llegan más o menos, devuelve false.
     private static async Task<bool> CopyExactlyAsync(Stream source, Stream destination, long size, CancellationToken ct)
     {
         var buffer = new byte[BufferSize];

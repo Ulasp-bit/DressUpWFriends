@@ -3,10 +3,8 @@ using Lumina.Excel.Sheets;
 
 namespace DressUpWFriends.Plugin.Dressing;
 
-/// <summary>
-/// Llena los catálogos con los datos del propio juego (hojas Item y Stain), que Dalamud lee con Lumina.
-/// La hoja Item tiene decenas de miles de filas: por eso se carga una sola vez y en segundo plano.
-/// </summary>
+// Llena los catálogos con los datos del propio juego (hojas Item y Stain), que Dalamud lee con Lumina.
+// La hoja Item tiene decenas de miles de filas: por eso se carga una sola vez y en segundo plano.
 public static class GameData
 {
     public static ItemCatalog LoadItems(IDataManager data)
@@ -36,10 +34,8 @@ public static class GameData
         return new DyeCatalog(dyes);
     }
 
-    /// <summary>
-    /// En la hoja EquipSlotCategory, un valor 1 indica el espacio que ocupa la prenda (y -1 los que
-    /// bloquea, como las piernas en un traje completo). Solo nos interesa dónde se pone.
-    /// </summary>
+    // En la hoja EquipSlotCategory, un valor 1 indica el espacio que ocupa la prenda (y -1 los que
+    // bloquea, como las piernas en un traje completo). Solo nos interesa dónde se pone.
     private static HashSet<EquipSlot> SlotsOf(EquipSlotCategory c)
     {
         var slots = new HashSet<EquipSlot>();

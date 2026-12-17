@@ -3,12 +3,9 @@ using DressUpWFriends.Plugin.Ipc;
 
 namespace DressUpWFriends.Plugin.Network;
 
-/// <summary>
-/// Viste a tu pareja: cada acción de la ventana se convierte en una orden cifrada que su plugin aplica
-/// (si sus permisos lo dejan). El resultado y su nuevo look llegan después por <see cref="PartnerLink"/>.
-///
-/// El cuerpo (C+) se arma aquí: tu pareja no tiene tus perfiles, así que se le manda el perfil ya listo.
-/// </summary>
+// Viste a tu pareja: cada acción de la ventana se convierte en una orden cifrada que su plugin aplica
+// (si sus permisos lo dejan). El resultado y su nuevo look llegan después por PartnerLink.
+// El cuerpo (C+) se arma aquí: tu pareja no tiene tus perfiles, así que se le manda el perfil ya listo.
 public sealed class RemoteDresser(PartnerLink link, CustomizePlusIpc customizePlus) : IDresser
 {
     private BodyEdit? body;
@@ -123,7 +120,7 @@ public sealed class RemoteDresser(PartnerLink link, CustomizePlusIpc customizePl
         return link.SendOp(new BodyOp(null));
     }
 
-    /// <summary>Olvida lo editado del cuerpo (al terminar la sesión o al revertir).</summary>
+    // Olvida lo editado del cuerpo (al terminar la sesión o al revertir).
     public void ForgetBody()
     {
         body = null;

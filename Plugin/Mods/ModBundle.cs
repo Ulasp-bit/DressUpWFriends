@@ -2,7 +2,7 @@ using Newtonsoft.Json.Linq;
 
 namespace DressUpWFriends.Plugin.Mods;
 
-/// <summary>Dónde encontrar la lista de archivos de un mod: viaja como un archivo más (cifrado), por su hash.</summary>
+// Dónde encontrar la lista de archivos de un mod: viaja como un archivo más (cifrado), por su hash.
 public sealed record BundleRef(string Hash, long Size)
 {
     public const long MaxSize = 16 * 1024 * 1024;
@@ -17,14 +17,11 @@ public sealed record BundleRef(string Hash, long Size)
             : null;
 }
 
-/// <summary>
-/// Un mod entero, para instalarlo en el Penumbra de tu pareja: cada archivo (ruta dentro de la carpeta
-/// del mod, con "/") con su hash y tamaño. Así tu pareja lo tiene como un mod suyo: puede cambiar sus
-/// opciones, guardarlo en Glamourer, y Mare lo sincroniza como cualquier otro.
-///
-/// Lo que se escribe en el disco de otro se valida con cuidado: solo tipos de archivo de mods (nada
-/// ejecutable), rutas que no salen de la carpeta del mod y nombres válidos en Windows.
-/// </summary>
+// Un mod entero, para instalarlo en el Penumbra de tu pareja: cada archivo (ruta dentro de la carpeta
+// del mod, con "/") con su hash y tamaño. Así tu pareja lo tiene como un mod suyo: puede cambiar sus
+// opciones, guardarlo en Glamourer, y Mare lo sincroniza como cualquier otro.
+// Lo que se escribe en el disco de otro se valida con cuidado: solo tipos de archivo de mods (nada
+// ejecutable), rutas que no salen de la carpeta del mod y nombres válidos en Windows.
 public sealed record ModBundle(string Directory, string Name, IReadOnlyDictionary<string, FileRef> Files)
 {
     public const int MaxFiles = 30_000;
@@ -32,7 +29,7 @@ public sealed record ModBundle(string Directory, string Name, IReadOnlyDictionar
     private const int MaxPathChars = 200;
     private const int MaxDirectoryChars = 100;
 
-    /// <summary>Lo que trae un mod: archivos del juego, la configuración de Penumbra e imágenes de vista previa.</summary>
+    // Lo que trae un mod: archivos del juego, la configuración de Penumbra e imágenes de vista previa.
     public static readonly IReadOnlySet<string> AllowedExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         ".mdl", ".mtrl", ".tex", ".atex", ".avfx", ".pap", ".tmb", ".scd", ".phyb", ".sklb", ".skp", ".pbd", ".eid",
@@ -55,7 +52,7 @@ public sealed record ModBundle(string Directory, string Name, IReadOnlyDictionar
         ["files"] = new JObject(Files.Select(f => new JProperty(f.Key, new JArray(f.Value.Hash, f.Value.Size)))),
     };
 
-    /// <summary>La lista validada, o null si trae algo raro.</summary>
+    // La lista validada, o null si trae algo raro.
     public static ModBundle? FromJson(JToken? token)
     {
         if (token is not JObject json || json["files"] is not JObject files || files.Count is 0 or > MaxFiles) return null;
@@ -78,13 +75,13 @@ public sealed record ModBundle(string Directory, string Name, IReadOnlyDictionar
         return bundle.TotalBytes <= MaxTotalBytes ? bundle : null;
     }
 
-    /// <summary>Una ruta relativa dentro del mod ("carpeta/archivo.tex") que es seguro escribir.</summary>
+    // Una ruta relativa dentro del mod ("carpeta/archivo.tex") que es seguro escribir.
     public static bool IsSafeFile(string path) =>
         path.Length is > 0 and <= MaxPathChars
         && path.Split('/').All(IsSafeSegment)
         && AllowedExtensions.Contains(Path.GetExtension(path));
 
-    /// <summary>Un nombre de carpeta de mod que es seguro crear (una sola carpeta, sin subir de nivel).</summary>
+    // Un nombre de carpeta de mod que es seguro crear (una sola carpeta, sin subir de nivel).
     public static bool IsSafeDirectory(string directory) =>
         directory.Length <= MaxDirectoryChars && IsSafeSegment(directory);
 

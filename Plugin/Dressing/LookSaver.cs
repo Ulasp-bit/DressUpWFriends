@@ -4,11 +4,9 @@ using Glamourer.Api.Enums;
 
 namespace DressUpWFriends.Plugin.Dressing;
 
-/// <summary>
-/// "Save look": guarda lo que llevas como diseño de Glamourer, con los mods y sus opciones. Los mods que
-/// te mandó tu pareja y van en el diseño dejan de ser temporales (si no, el diseño quedaría sin ellos).
-/// El cuerpo (Customize+) no se puede guardar: Customize+ no deja que otros plugins creen perfiles.
-/// </summary>
+// "Save look": guarda lo que llevas como diseño de Glamourer, con los mods y sus opciones. Los mods que
+// te mandó tu pareja y van en el diseño dejan de ser temporales (si no, el diseño quedaría sin ellos).
+// El cuerpo (Customize+) no se puede guardar: Customize+ no deja que otros plugins creen perfiles.
 public sealed class LookSaver(GlamourerIpc glamourer, PenumbraIpc penumbra, Dresser dresser, TemporaryMods temporaryMods)
 {
     public static string DefaultName() => $"DressUp look {DateTime.Now:yyyy-MM-dd HH:mm}";
@@ -37,7 +35,7 @@ public sealed class LookSaver(GlamourerIpc glamourer, PenumbraIpc penumbra, Dres
         }
     }
 
-    /// <summary>Los mods que llevas puestos con el plugin, con las opciones con que los llevas.</summary>
+    // Los mods que llevas puestos con el plugin, con las opciones con que los llevas.
     private List<(string Directory, string Name, IReadOnlyDictionary<string, IReadOnlyList<string>> Options, int Priority)> WornMods(int objectIndex)
     {
         var result = new List<(string, string, IReadOnlyDictionary<string, IReadOnlyList<string>>, int)>();

@@ -4,14 +4,12 @@ using SceneObject = FFXIVClientStructs.FFXIV.Client.Graphics.Scene.Object;
 
 namespace DressUpWFriends.Plugin.Interop;
 
-/// <summary>
-/// Lee (solo lee) los nombres de los huesos del esqueleto del personaje, como hace Customize+: así el
-/// editor muestra solo los huesos que existen (cola, orejas de viera, huesos de ropa, etc.).
-/// Hay que llamarlo desde el hilo de dibujo.
-/// </summary>
+// Lee (solo lee) los nombres de los huesos del esqueleto del personaje, como hace Customize+: así el
+// editor muestra solo los huesos que existen (cola, orejas de viera, huesos de ropa, etc.).
+// Hay que llamarlo desde el hilo de dibujo.
 public static unsafe class GameSkeleton
 {
-    /// <summary>Los nombres de los huesos (sin repetir), o null si el personaje no está cargado.</summary>
+    // Los nombres de los huesos (sin repetir), o null si el personaje no está cargado.
     public static IReadOnlyList<string>? BoneNames(nint characterAddress)
     {
         if (characterAddress == 0) return null;

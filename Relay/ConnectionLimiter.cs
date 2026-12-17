@@ -1,9 +1,7 @@
 namespace DressUpWFriends.Relay;
 
-/// <summary>
-/// Cuenta conexiones abiertas por cliente (IP) para que nadie pueda abrir cientos y saturar la VM.
-/// Solo guarda un contador en memoria; al cerrar la última conexión, la IP se borra.
-/// </summary>
+// Cuenta conexiones abiertas por cliente (IP) para que nadie pueda abrir cientos y saturar la VM.
+// Solo guarda un contador en memoria; al cerrar la última conexión, la IP se borra.
 public sealed class ConnectionLimiter
 {
     private readonly Lock gate = new();

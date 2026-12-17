@@ -3,18 +3,16 @@ using System.Text.RegularExpressions;
 
 namespace DressUpWFriends.Plugin.Mods;
 
-/// <summary>Dos mods puestos que cambian los mismos archivos del juego: solo uno se ve en esas partes.</summary>
-/// <param name="Parts">Qué partes chocan, para el jugador (p. ej. "Body", "Legs").</param>
-/// <param name="Winner">El que se ve ahora, o null si empatan (Penumbra elige uno).</param>
+// Dos mods puestos que cambian los mismos archivos del juego: solo uno se ve en esas partes.
+// Parts: Qué partes chocan, para el jugador (p. ej. "Body", "Legs").
+// Winner: El que se ve ahora, o null si empatan (Penumbra elige uno).
 public sealed record ModConflict(ModRef First, ModRef Second, IReadOnlyList<string> Parts, ModRef? Winner);
 
-/// <summary>Un mod puesto: qué archivos del juego cambia (con sus opciones) y con qué prioridad.</summary>
+// Un mod puesto: qué archivos del juego cambia (con sus opciones) y con qué prioridad.
 public sealed record WornModFiles(ModRef Mod, int Priority, IReadOnlySet<string> Paths);
 
-/// <summary>
-/// Busca choques entre mods puestos. Penumbra no sabe de "prendas": si dos mods traen el mismo archivo,
-/// gana el de mayor prioridad. Así se avisa al jugador y puede elegir cuál se ve.
-/// </summary>
+// Busca choques entre mods puestos. Penumbra no sabe de "prendas": si dos mods traen el mismo archivo,
+// gana el de mayor prioridad. Así se avisa al jugador y puede elegir cuál se ve.
 public static partial class ModConflicts
 {
     public static IReadOnlyList<ModConflict> Find(IReadOnlyList<WornModFiles> worn)
@@ -32,7 +30,7 @@ public static partial class ModConflicts
         return result;
     }
 
-    /// <summary>Los archivos del juego que cambia el mod con esas opciones (los reemplazos y los "swaps").</summary>
+    // Los archivos del juego que cambia el mod con esas opciones (los reemplazos y los "swaps").
     public static IReadOnlySet<string> ChangedPaths(ModFiles files)
     {
         var set = new HashSet<string>(files.Files.Keys, StringComparer.OrdinalIgnoreCase);
@@ -40,7 +38,7 @@ public static partial class ModConflicts
         return set;
     }
 
-    /// <summary>Lee la configuración del mod (solo sus .json) y devuelve los archivos que cambia.</summary>
+    // Lee la configuración del mod (solo sus .json) y devuelve los archivos que cambia.
     public static IReadOnlySet<string> ChangedPaths(string modRoot, string modDirectory, IReadOnlyDictionary<string, IReadOnlyList<string>> options)
     {
         var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(modRoot)) + Path.DirectorySeparatorChar;
@@ -64,7 +62,7 @@ public static partial class ModConflicts
     [GeneratedRegex(@"_(met|top|glv|dwn|sho|ear|nek|wrs|rir|ril)(?=[_.])", RegexOptions.IgnoreCase)]
     private static partial Regex SlotPattern();
 
-    /// <summary>Las partes del cuerpo a las que pertenecen esos archivos, en el orden de la ventana.</summary>
+    // Las partes del cuerpo a las que pertenecen esos archivos, en el orden de la ventana.
     public static IReadOnlyList<string> Parts(IEnumerable<string> gamePaths)
     {
         var found = new HashSet<string>();

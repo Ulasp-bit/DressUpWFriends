@@ -3,15 +3,13 @@ using Dalamud.Plugin.Ipc;
 
 namespace DressUpWFriends.Plugin.Ipc;
 
-/// <summary>
-/// Acceso a Customize+. No publica librería, así que nos suscribimos a sus funciones por nombre.
-/// Nombres y firmas tomados de CustomizePlus/Api/CustomizePlusIpc.*.cs (API 6.x).
-/// </summary>
+// Acceso a Customize+. No publica librería, así que nos suscribimos a sus funciones por nombre.
+// Nombres y firmas tomados de CustomizePlus/Api/CustomizePlusIpc.*.cs (API 6.x).
 public sealed class CustomizePlusIpc(IDalamudPluginInterface pi)
 {
     public const string Name = "Customize+";
 
-    /// <summary>Si C+ sube este número, cambió algo incompatible y no debemos llamarlo.</summary>
+    // Si C+ sube este número, cambió algo incompatible y no debemos llamarlo.
     public const int SupportedBreakingVersion = 6;
 
     private readonly ICallGateSubscriber<(int, int)> apiVersion =
@@ -34,43 +32,43 @@ public sealed class CustomizePlusIpc(IDalamudPluginInterface pi)
     private readonly ICallGateSubscriber<ushort, int> deleteTemporaryProfile =
         pi.GetIpcSubscriber<ushort, int>("CustomizePlus.Profile.DeleteTemporaryProfileOnCharacter");
 
-    /// <summary>Códigos de error de C+ (CustomizePlus.Api.Enums.ErrorCode).</summary>
+    // Códigos de error de C+ (CustomizePlus.Api.Enums.ErrorCode).
     public const int Success = 0;
     public const int InvalidCharacter = 1;
     public const int CorruptedProfile = 2;
     public const int ProfileNotFound = 3;
 
-    /// <summary>Tus perfiles de C+ (solo id y nombre), ordenados por nombre.</summary>
+    // Tus perfiles de C+ (solo id y nombre), ordenados por nombre.
     public IReadOnlyList<(Guid Id, string Name)> GetProfiles() =>
         getProfileList.InvokeFunc()
             .Select(p => (p.Item1, p.Item2))
             .OrderBy(p => p.Item2, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-    /// <summary>El perfil en JSON (formato de la API), o null si no existe.</summary>
+    // El perfil en JSON (formato de la API), o null si no existe.
     public string? GetProfileJson(Guid id)
     {
         var (ec, json) = getProfileByUniqueId.InvokeFunc(id);
         return ec == Success ? json : null;
     }
 
-    /// <summary>El JSON del perfil que el personaje tiene puesto ahora, o null si no tiene ninguno.</summary>
+    // El JSON del perfil que el personaje tiene puesto ahora, o null si no tiene ninguno.
     public string? GetActiveProfileJson(int objectIndex)
     {
         var (ec, id) = getActiveProfileId.InvokeFunc((ushort)objectIndex);
         return ec == Success && id is { } profile && profile != Guid.Empty ? GetProfileJson(profile) : null;
     }
 
-    /// <summary>Pone un perfil temporal en el personaje (reemplaza el temporal anterior). Devuelve el código.</summary>
+    // Pone un perfil temporal en el personaje (reemplaza el temporal anterior). Devuelve el código.
     public int SetTemporaryProfile(int objectIndex, string profileJson) => SetTemporaryProfileWithId(objectIndex, profileJson).Code;
 
-    /// <summary>Igual, devolviendo también el id del perfil temporal (para borrarlo aunque el personaje ya no esté).</summary>
+    // Igual, devolviendo también el id del perfil temporal (para borrarlo aunque el personaje ya no esté).
     public (int Code, Guid? Id) SetTemporaryProfileWithId(int objectIndex, string profileJson) =>
         setTemporaryProfile.InvokeFunc((ushort)objectIndex, profileJson);
 
     public int DeleteTemporaryProfile(Guid id) => deleteTemporaryProfileById.InvokeFunc(id);
 
-    /// <summary>Quita el perfil temporal del personaje; vuelve a verse con su perfil normal.</summary>
+    // Quita el perfil temporal del personaje; vuelve a verse con su perfil normal.
     public int DeleteTemporaryProfile(int objectIndex) => deleteTemporaryProfile.InvokeFunc((ushort)objectIndex);
 
     public static string Describe(int ec) => ec switch

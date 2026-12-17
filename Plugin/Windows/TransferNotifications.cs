@@ -4,10 +4,8 @@ using DressUpWFriends.Plugin.Network;
 
 namespace DressUpWFriends.Plugin.Windows;
 
-/// <summary>
-/// Notificaciones de Dalamud (en la esquina de la pantalla) con barra de progreso mientras llegan o se envían
-/// mods de la pareja. Se ven aunque la ventana del plugin esté cerrada. Se pueden apagar en los ajustes.
-/// </summary>
+// Notificaciones de Dalamud (en la esquina de la pantalla) con barra de progreso mientras llegan o se envían
+// mods de la pareja. Se ven aunque la ventana del plugin esté cerrada. Se pueden apagar en los ajustes.
 public sealed class TransferNotifications : IDisposable
 {
     private readonly INotificationManager manager;
@@ -16,7 +14,7 @@ public sealed class TransferNotifications : IDisposable
 
     public TransferNotifications(INotificationManager manager) => this.manager = manager;
 
-    /// <summary>Se llama cada frame con lo que falta. Sin sesión o con el ajuste apagado, no se muestra nada.</summary>
+    // Se llama cada frame con lo que falta. Sin sesión o con el ajuste apagado, no se muestra nada.
     public void Update(bool show, int receiveFiles, long receiveBytes, int sendFiles)
     {
         if (!show)
@@ -35,7 +33,7 @@ public sealed class TransferNotifications : IDisposable
         sending.Cancel();
     }
 
-    /// <summary>Una notificación (recibir o enviar) y su progreso.</summary>
+    // Una notificación (recibir o enviar) y su progreso.
     private sealed class Lane(string title, string doneText)
     {
         private readonly TransferProgress progress = new();
@@ -76,7 +74,7 @@ public sealed class TransferNotifications : IDisposable
             }
         }
 
-        /// <summary>Sin sesión: se quita sin decir "listo" (no terminó, se cortó).</summary>
+        // Sin sesión: se quita sin decir "listo" (no terminó, se cortó).
         public void Cancel()
         {
             active?.DismissNow();

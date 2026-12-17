@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace DressUpWFriends.Plugin.Windows;
 
-/// <summary>Los colores de un tema. Verde/amarillo/rojo de estado son los mismos salvo en temas claros (más oscuros para leerse).</summary>
+// Los colores de un tema. Verde/amarillo/rojo de estado son los mismos salvo en temas claros (más oscuros para leerse).
 public sealed record ThemePalette(
     string Name,
     Vector4 Background,
@@ -26,10 +26,8 @@ public sealed record ThemePalette(
     public Vector4 Bad { get; init; } = new(0xF7 / 255f, 0x76 / 255f, 0x8E / 255f, 1f);
 }
 
-/// <summary>
-/// Temas para elegir en los ajustes: casi todos oscuros, y Pastel Pink claro (fondo blanco). Cada uno con su acento.
-/// Sin nada de ImGui aquí, para poder probarlos.
-/// </summary>
+// Temas para elegir en los ajustes: casi todos oscuros, y Pastel Pink claro (fondo blanco). Cada uno con su acento.
+// Sin nada de ImGui aquí, para poder probarlos.
 public static class ThemePresets
 {
     private static Vector4 C(uint rgb) =>
@@ -40,7 +38,7 @@ public static class ThemePresets
         new(name, C(bg), C(child), C(panel), C(hover), C(active), C(border), C(header), C(headerHover),
             C(accent), C(accentHover), C(accentActive), C(light), C(text), C(soft), C(onAccent));
 
-    /// <summary>El de la terminal del usuario ("Cyberpunk").</summary>
+    // El de la terminal del usuario ("Cyberpunk").
     public static readonly ThemePalette Default = P("Cyberpunk",
         0x0D0511, 0x140A1B, 0x1A0F24, 0x2A1A3D, 0x5A189A, 0x3B2A52, 0x2E1650, 0x3D1D6B,
         0x9D4EDD, 0xB06BE6, 0x7B2FBF, 0xC77DFF, 0xE0AAFF, 0x9A86B3, 0x150F22);
@@ -78,7 +76,7 @@ public static class ThemePresets
             0xD0D0D0, 0xE5E5E5, 0xB0B0B0, 0xF0F0F0, 0xEAEAEA, 0x9A9A9A, 0x111111),
     ];
 
-    /// <summary>El tema con ese nombre (sin importar mayúsculas); si no existe, el de por defecto.</summary>
+    // El tema con ese nombre (sin importar mayúsculas); si no existe, el de por defecto.
     public static ThemePalette Get(string? name) =>
         All.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)) ?? Default;
 }

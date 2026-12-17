@@ -1,55 +1,52 @@
 namespace DressUpWFriends.Shared;
 
-/// <summary>
-/// El contrato entre el plugin y el relay. Ambos usan estas constantes, así que si un nombre cambia
-/// aquí, el compilador obliga a actualizar los dos lados (y una prueba verifica que el hub las cumple).
-///
-/// Privacidad: ningún método ni evento lleva nombres de personaje, mundo ni ubicación.
-/// </summary>
+// El contrato entre el plugin y el relay. Ambos usan estas constantes, así que si un nombre cambia
+// aquí, el compilador obliga a actualizar los dos lados (y una prueba verifica que el hub las cumple).
+// Privacidad: ningún método ni evento lleva nombres de personaje, mundo ni ubicación.
 public static class Protocol
 {
-    /// <summary>Ruta del hub de SignalR.</summary>
+    // Ruta del hub de SignalR.
     public const string HubPath = "/hub";
 
-    /// <summary>Ruta HTTP de transferencias: PUT para subir, GET para descargar.</summary>
+    // Ruta HTTP de transferencias: PUT para subir, GET para descargar.
     public static string BlobPath(string transferId) => $"/blobs/{transferId}";
 
-    /// <summary>Header con el token de un solo uso de una transferencia (nunca va en la URL).</summary>
+    // Header con el token de un solo uso de una transferencia (nunca va en la URL).
     public const string TransferTokenHeader = "X-Transfer-Token";
 
-    /// <summary>Métodos que el plugin llama en el relay.</summary>
+    // Métodos que el plugin llama en el relay.
     public static class Methods
     {
-        /// <summary>() → string código. Crea un código de pairing.</summary>
+        // () → string código. Crea un código de pairing.
         public const string CreatePairCode = "CreatePairCode";
-        /// <summary>(string código). Usa el código de la pareja.</summary>
+        // (string código). Usa el código de la pareja.
         public const string JoinPair = "JoinPair";
-        /// <summary>(string kind, string payload). Mensaje opaco para la pareja.</summary>
+        // (string kind, string payload). Mensaje opaco para la pareja.
         public const string Send = "Send";
-        /// <summary>(string sha256Hex, long size) → string transferId. Ofrece un archivo.</summary>
+        // (string sha256Hex, long size) → string transferId. Ofrece un archivo.
         public const string OfferBlob = "OfferBlob";
-        /// <summary>(string transferId) → string downloadToken. Acepta un archivo ofrecido.</summary>
+        // (string transferId) → string downloadToken. Acepta un archivo ofrecido.
         public const string AcceptBlob = "AcceptBlob";
-        /// <summary>(string transferId). Rechaza un archivo ofrecido.</summary>
+        // (string transferId). Rechaza un archivo ofrecido.
         public const string DeclineBlob = "DeclineBlob";
-        /// <summary>(). Sale de la sesión.</summary>
+        // (). Sale de la sesión.
         public const string Leave = "Leave";
 
         public static readonly string[] All = [CreatePairCode, JoinPair, Send, OfferBlob, AcceptBlob, DeclineBlob, Leave];
     }
 
-    /// <summary>Eventos que el relay manda al plugin.</summary>
+    // Eventos que el relay manda al plugin.
     public static class Events
     {
-        /// <summary>(). Ya hay pareja.</summary>
+        // (). Ya hay pareja.
         public const string Paired = "Paired";
-        /// <summary>(string kind, string payload). Mensaje de la pareja.</summary>
+        // (string kind, string payload). Mensaje de la pareja.
         public const string Message = "Message";
-        /// <summary>(string transferId, string sha256Hex, long size). La pareja ofrece un archivo.</summary>
+        // (string transferId, string sha256Hex, long size). La pareja ofrece un archivo.
         public const string BlobOffered = "BlobOffered";
-        /// <summary>(string transferId, string uploadToken). La pareja aceptó tu archivo: súbelo.</summary>
+        // (string transferId, string uploadToken). La pareja aceptó tu archivo: súbelo.
         public const string BlobAccepted = "BlobAccepted";
-        /// <summary>(string reason). La pareja salió: ver <see cref="PeerLeftReasons"/>.</summary>
+        // (string reason). La pareja salió: ver PeerLeftReasons.
         public const string PeerLeft = "PeerLeft";
     }
 
@@ -59,25 +56,25 @@ public static class Protocol
         public const string Disconnected = "disconnected";
     }
 
-    /// <summary>Formato de los códigos de pairing.</summary>
+    // Formato de los códigos de pairing.
     public static class PairCode
     {
-        /// <summary>Sin 0/O ni 1/I/L para que no se confundan al dictarlos.</summary>
+        // Sin 0/O ni 1/I/L para que no se confundan al dictarlos.
         public const string Alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
         public const int Length = 6;
         public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
     }
 
-    /// <summary>Límites que el plugin también debe respetar (el relay los hace cumplir).</summary>
+    // Límites que el plugin también debe respetar (el relay los hace cumplir).
     public static class Limits
     {
-        /// <summary>Tamaño máximo de un archivo individual de mod.</summary>
+        // Tamaño máximo de un archivo individual de mod.
         public const long MaxBlobBytes = 256L * 1024 * 1024;
-        /// <summary>Tamaño máximo de un mensaje del hub.</summary>
+        // Tamaño máximo de un mensaje del hub.
         public const long MaxMessageBytes = 1024 * 1024;
-        /// <summary>Largo máximo del "kind" de un mensaje.</summary>
+        // Largo máximo del "kind" de un mensaje.
         public const int MaxKindLength = 32;
-        /// <summary>Tiempo para aceptar y completar un envío de archivo.</summary>
+        // Tiempo para aceptar y completar un envío de archivo.
         public static readonly TimeSpan TransferLifetime = TimeSpan.FromMinutes(10);
     }
 }

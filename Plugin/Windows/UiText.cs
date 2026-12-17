@@ -3,14 +3,14 @@ using DressUpWFriends.Plugin.Network;
 
 namespace DressUpWFriends.Plugin.Windows;
 
-/// <summary>Textos y cálculos de la ventana que no dependen del juego (así se pueden probar).</summary>
+// Textos y cálculos de la ventana que no dependen del juego (así se pueden probar).
 public static class UiText
 {
-    /// <summary>Por defecto el mensaje dura 6 s: completo 4 s y se desvanece en los 2 últimos.</summary>
+    // Por defecto el mensaje dura 6 s: completo 4 s y se desvanece en los 2 últimos.
     public const double DefaultMessageSeconds = 6;
     private const double FadeSeconds = 2;
 
-    /// <summary>¿Están todos los plugins que hacen falta? y el texto para el chip de la cabecera.</summary>
+    // ¿Están todos los plugins que hacen falta? y el texto para el chip de la cabecera.
     public static (bool AllOk, string Summary) StatusSummary(IReadOnlyList<IpcStatus> statuses)
     {
         var missing = statuses.Where(s => !s.Available).Select(s => s.Plugin).ToList();
@@ -19,7 +19,7 @@ public static class UiText
             : (false, $"Missing: {string.Join(", ", missing)}");
     }
 
-    /// <summary>Opacidad del último mensaje: 1 al principio, 0 cuando ya se fue. Sin "shown" aún no se ha visto: 1.</summary>
+    // Opacidad del último mensaje: 1 al principio, 0 cuando ya se fue. Sin "shown" aún no se ha visto: 1.
     public static float MessageAlpha(DateTime? shown, DateTime now, double seconds = DefaultMessageSeconds)
     {
         if (shown is not { } start) return 1f;
@@ -31,7 +31,7 @@ public static class UiText
         return (float)(1 - (elapsed - full) / (gone - full));
     }
 
-    /// <summary>Lo que te deja cambiar tu pareja, en palabras ("gear, dyes" o "nothing").</summary>
+    // Lo que te deja cambiar tu pareja, en palabras ("gear, dyes" o "nothing").
     public static string Allows(Permissions p)
     {
         var list = new[] { ("gear", p.Gear), ("dyes", p.Dyes), ("mods", p.Mods), ("body", p.Body) }

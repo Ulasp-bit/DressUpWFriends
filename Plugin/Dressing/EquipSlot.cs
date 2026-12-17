@@ -2,7 +2,7 @@ using Glamourer.Api.Enums;
 
 namespace DressUpWFriends.Plugin.Dressing;
 
-/// <summary>Los 12 espacios de equipo que se pueden vestir.</summary>
+// Los 12 espacios de equipo que se pueden vestir.
 public enum EquipSlot
 {
     MainHand,
@@ -19,16 +19,14 @@ public enum EquipSlot
     LeftRing,
 }
 
-/// <summary>
-/// Cómo se llama cada espacio en cada sistema: el texto que ve el jugador, el enum de Glamourer
-/// y la clave que usa Glamourer en su JSON de estado. Tenerlo en un solo lugar evita que un
-/// espacio se mapee distinto en dos sitios.
-/// </summary>
+// Cómo se llama cada espacio en cada sistema: el texto que ve el jugador, el enum de Glamourer
+// y la clave que usa Glamourer en su JSON de estado. Tenerlo en un solo lugar evita que un
+// espacio se mapee distinto en dos sitios.
 public static class EquipSlots
 {
     public static readonly EquipSlot[] All = Enum.GetValues<EquipSlot>();
 
-    /// <summary>Orden en que se muestran en la ventana (como en el menú de personaje del juego).</summary>
+    // Orden en que se muestran en la ventana (como en el menú de personaje del juego).
     public static readonly EquipSlot[] DisplayOrder =
     [
         EquipSlot.MainHand, EquipSlot.OffHand,
@@ -62,9 +60,9 @@ public static class EquipSlots
         _ => throw new ArgumentOutOfRangeException(nameof(slot)),
     };
 
-    /// <summary>Clave del espacio dentro de "Equipment" en el JSON de estado de Glamourer.</summary>
+    // Clave del espacio dentro de "Equipment" en el JSON de estado de Glamourer.
     public static string GlamourerJsonKey(this EquipSlot slot) => slot.ToGlamourer().ToString();
 
-    /// <summary>Las armas no se pueden vestir con cualquier objeto: dependen del trabajo del personaje.</summary>
+    // Las armas no se pueden vestir con cualquier objeto: dependen del trabajo del personaje.
     public static bool IsWeapon(this EquipSlot slot) => slot is EquipSlot.MainHand or EquipSlot.OffHand;
 }

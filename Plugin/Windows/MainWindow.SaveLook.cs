@@ -23,7 +23,7 @@ public sealed partial class MainWindow
         openSave = true;
     }
 
-    /// <summary>El cuadro de "Save look" (y su versión al salir de la sesión o cuando tu pareja se va).</summary>
+    // El cuadro de "Save look" (y su versión al salir de la sesión o cuando tu pareja se va).
     private void DrawSaveLook()
     {
         if (link.OfferSave && !ImGui.IsPopupOpen("Save look###saveLook")) AskToSave(SaveMode.PartnerLeft);
@@ -92,7 +92,7 @@ public sealed partial class MainWindow
         ImGui.EndPopup();
     }
 
-    /// <summary>Después de guardar (o no): si era al salir, se sale; los mods sin guardar se borran.</summary>
+    // Después de guardar (o no): si era al salir, se sale; los mods sin guardar se borran.
     private void FinishSave()
     {
         if (saveMode == SaveMode.Leaving) link.Leave();

@@ -2,32 +2,28 @@ using Newtonsoft.Json.Linq;
 
 namespace DressUpWFriends.Plugin.Mods;
 
-/// <summary>Qué archivos usa un mod con ciertas opciones: ruta del juego → archivo dentro de la carpeta del mod.</summary>
-/// <param name="Meta">Metadatos del mod ({"Type", "Manipulation"}, como en sus archivos): p. ej. qué razas usan el modelo de otra.</param>
+// Qué archivos usa un mod con ciertas opciones: ruta del juego → archivo dentro de la carpeta del mod.
+// Meta: Metadatos del mod ({"Type", "Manipulation"}, como en sus archivos): p. ej. qué razas usan el modelo de otra.
 public sealed record ModFiles(IReadOnlyDictionary<string, string> Files, IReadOnlyDictionary<string, string> Swaps, IReadOnlyList<JObject> Meta);
 
-/// <summary>
-/// Lee el formato de carpeta de Penumbra y calcula qué archivos
-/// quedan activos con las opciones elegidas, como lo haría Penumbra. Así mandamos solo esos archivos
-/// (no el mod entero) y la pareja ve exactamente lo que elegiste.
-///
-/// Formatos: hasta Penumbra 1.6, default_mod.json + group_*.json. Desde 1.7, todo en meta.json
-/// (DefaultData + Groups, en orden); los archivos viejos quedan como .bak y se ignoran.
-///
-/// Prioridad: lo de los grupos gana sobre default_mod; entre grupos, el de mayor "Priority"
-/// (a igual prioridad, el que va después en el orden de archivos); dentro de un grupo Multi, igual
-/// con la prioridad de cada opción. Los grupos "Imc" no traen archivos: arman un metadato (qué variante
-/// de material y qué partes del modelo se ven). Desde 1.7 un grupo u opción puede tener "Condition"
-/// (solo cuenta si otras opciones están elegidas); se evalúan como en Penumbra.
-/// </summary>
+// Lee el formato de carpeta de Penumbra y calcula qué archivos
+// quedan activos con las opciones elegidas, como lo haría Penumbra. Así mandamos solo esos archivos
+// (no el mod entero) y la pareja ve exactamente lo que elegiste.
+// Formatos: hasta Penumbra 1.6, default_mod.json + group_*.json. Desde 1.7, todo en meta.json
+// (DefaultData + Groups, en orden); los archivos viejos quedan como .bak y se ignoran.
+// Prioridad: lo de los grupos gana sobre default_mod; entre grupos, el de mayor "Priority"
+// (a igual prioridad, el que va después en el orden de archivos); dentro de un grupo Multi, igual
+// con la prioridad de cada opción. Los grupos "Imc" no traen archivos: arman un metadato (qué variante
+// de material y qué partes del modelo se ven). Desde 1.7 un grupo u opción puede tener "Condition"
+// (solo cuenta si otras opciones están elegidas); se evalúan como en Penumbra.
 public static class ModFileResolver
 {
     public const string DefaultFile = "default_mod.json";
     public const string MetaFile = "meta.json";
 
-    /// <param name="fileNames">Nombres de los archivos .json en la raíz del mod.</param>
-    /// <param name="readText">Lee uno de esos archivos (null si no se puede).</param>
-    /// <param name="options">Grupo → opciones elegidas. Un grupo que falta usa su opción por defecto.</param>
+    // fileNames: Nombres de los archivos .json en la raíz del mod.
+    // readText: Lee uno de esos archivos (null si no se puede).
+    // options: Grupo → opciones elegidas. Un grupo que falta usa su opción por defecto.
     public static ModFiles Resolve(IEnumerable<string> fileNames, Func<string, string?> readText,
         IReadOnlyDictionary<string, IReadOnlyList<string>> options)
     {
@@ -111,10 +107,8 @@ public static class ModFileResolver
         return new ModFiles(files, swaps, meta.Values.ToList());
     }
 
-    /// <summary>
-    /// El metadato de un grupo Imc, como lo arma Penumbra: su entrada por defecto con la máscara de
-    /// partes visibles cambiada (XOR) por cada opción elegida. null si el grupo está apagado o roto.
-    /// </summary>
+    // El metadato de un grupo Imc, como lo arma Penumbra: su entrada por defecto con la máscara de
+    // partes visibles cambiada (XOR) por cada opción elegida. null si el grupo está apagado o roto.
     private static JObject? ImcManipulation(JObject group, JArray optionList, List<int> chosen, Func<JToken?, bool> allowed)
     {
         if (group["Identifier"] is not JObject identifier || group["DefaultEntry"] is not JObject entry) return null;
@@ -133,7 +127,7 @@ public static class ModFileResolver
         return new JObject { ["Type"] = "Imc", ["Manipulation"] = manipulation };
     }
 
-    /// <summary>Las condiciones de Penumbra: Setting (opción elegida), And, Or, Not, True, False.</summary>
+    // Las condiciones de Penumbra: Setting (opción elegida), And, Or, Not, True, False.
     private static bool Evaluate(JObject condition, HashSet<string> enabled, int depth)
     {
         if (depth > 16) return true; // algo raro: mejor no esconder nada
@@ -149,7 +143,7 @@ public static class ModFileResolver
         };
     }
 
-    /// <summary>Índices de las opciones elegidas (o las por defecto del grupo si no se eligió nada).</summary>
+    // Índices de las opciones elegidas (o las por defecto del grupo si no se eligió nada).
     private static List<int> Chosen(JObject group, JArray optionList, IReadOnlyList<string>? picked)
     {
         if (picked is not null)
@@ -192,7 +186,7 @@ public static class ModFileResolver
                 }
     }
 
-    /// <summary>Qué cambia un metadato (su tipo y a qué afecta, sin el valor nuevo), o null si no se entiende.</summary>
+    // Qué cambia un metadato (su tipo y a qué afecta, sin el valor nuevo), o null si no se entiende.
     public static string? MetaKey(JObject manipulation)
     {
         if (manipulation["Type"]?.Type != JTokenType.String || manipulation["Manipulation"] is not JObject what) return null;
@@ -201,7 +195,7 @@ public static class ModFileResolver
         return manipulation["Type"]!.Value<string>() + ":" + target.ToString(Newtonsoft.Json.Formatting.None);
     }
 
-    /// <summary>Ruta relativa a la carpeta del mod con "/", o null si se sale de ella.</summary>
+    // Ruta relativa a la carpeta del mod con "/", o null si se sale de ella.
     private static string? SafeRelative(string path)
     {
         var p = path.Replace('\\', '/').Trim();
@@ -219,7 +213,7 @@ public static class ModFileResolver
     }
 }
 
-/// <summary>Qué rutas del juego aceptamos de la pareja: solo cosas de personajes (ropa, cuerpo, efectos).</summary>
+// Qué rutas del juego aceptamos de la pareja: solo cosas de personajes (ropa, cuerpo, efectos).
 public static class GamePaths
 {
     private static readonly HashSet<string> AllowedExtensions =

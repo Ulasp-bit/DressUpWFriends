@@ -5,35 +5,31 @@ using Penumbra.Api.Enums;
 
 namespace DressUpWFriends.Plugin.Dressing;
 
-/// <summary>Resultado de una acción, listo para mostrar al jugador (en inglés).</summary>
+// Resultado de una acción, listo para mostrar al jugador (en inglés).
 public readonly record struct ActionResult(string Message, bool IsError);
 
-/// <summary>
-/// Viste a un personaje con Glamourer (y mods de Penumbra activados temporalmente), recordando cómo
-/// estaba antes del primer cambio para poder volver exactamente a ese estado.
-/// </summary>
+// Viste a un personaje con Glamourer (y mods de Penumbra activados temporalmente), recordando cómo
+// estaba antes del primer cambio para poder volver exactamente a ese estado.
 public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, CustomizePlusIpc customizePlus) : IDresser
 {
     private readonly OutfitSnapshot snapshot = new();
 
-    /// <summary>Colecciones de Penumbra donde activamos mods temporales (para quitarlos luego).</summary>
+    // Colecciones de Penumbra donde activamos mods temporales (para quitarlos luego).
     private readonly HashSet<Guid> modCollections = [];
 
-    /// <summary>Mods que activamos (por carpeta), para mostrarlos como puestos.</summary>
+    // Mods que activamos (por carpeta), para mostrarlos como puestos.
     private readonly HashSet<string> activeMods = [];
 
     public bool IsModActive(string modDirectory) => activeMods.Contains(modDirectory);
 
-    /// <summary>Tus mods que activamos, con las opciones (null = las que ya tenías): para mandarlos a la pareja.</summary>
+    // Tus mods que activamos, con las opciones (null = las que ya tenías): para mandarlos a la pareja.
     private readonly Dictionary<string, (ModRef Mod, IReadOnlyDictionary<string, IReadOnlyList<string>>? Options)> ownMods = [];
 
 
     public IReadOnlyCollection<(ModRef Mod, IReadOnlyDictionary<string, IReadOnlyList<string>>? Options)> OwnMods => ownMods.Values;
 
-    /// <summary>
-    /// Prioridad de cada mod que activamos. Empiezan todos igual; cuando el jugador elige cuál se ve en un
-    /// choque, ese sube por encima de los demás.
-    /// </summary>
+    // Prioridad de cada mod que activamos. Empiezan todos igual; cuando el jugador elige cuál se ve en un
+    // choque, ese sube por encima de los demás.
     private readonly Dictionary<string, int> priorities = [];
 
     public int ModPriority(string modDirectory) =>
@@ -42,7 +38,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
     public IReadOnlyList<WornMod> WornMods =>
         ownMods.Values.Select(m => new WornMod(m.Mod, m.Options, ModPriority(m.Mod.Directory))).ToList();
 
-    /// <summary>En un choque entre mods puestos, que este se vea: sube su prioridad por encima de los demás.</summary>
+    // En un choque entre mods puestos, que este se vea: sube su prioridad por encima de los demás.
     public ActionResult PreferMod(int objectIndex, ModRef mod)
     {
         if (!ownMods.TryGetValue(mod.Directory, out var worn))
@@ -55,13 +51,13 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         return new ActionResult($"\"{worn.Mod.Name}\" shows now.", false);
     }
 
-    /// <summary>Filas de tinte avanzado que cambiamos (al revertir, se devuelven al valor del juego).</summary>
+    // Filas de tinte avanzado que cambiamos (al revertir, se devuelven al valor del juego).
     private readonly HashSet<MaterialRow> touchedRows = [];
 
-    /// <summary>Sobre qué prenda se puso cada tinte avanzado (para no guardar los de una prenda que ya no llevas).</summary>
+    // Sobre qué prenda se puso cada tinte avanzado (para no guardar los de una prenda que ya no llevas).
     private readonly Dictionary<MaterialRow, ulong> dyedOn = [];
 
-    /// <summary>Para guardar el look: qué llevabas antes y sobre qué prenda se puso cada tinte avanzado.</summary>
+    // Para guardar el look: qué llevabas antes y sobre qué prenda se puso cada tinte avanzado.
     public LookDesign.DyeHistory DyeHistory()
     {
         Dictionary<EquipSlot, ulong>? before = null;
@@ -73,19 +69,19 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         return new LookDesign.DyeHistory(before, new Dictionary<MaterialRow, ulong>(dyedOn));
     }
 
-    /// <summary>Perfil temporal de Customize+ que pusimos (en qué personaje), o null si no hay.</summary>
+    // Perfil temporal de Customize+ que pusimos (en qué personaje), o null si no hay.
     private int? bodyIndex;
 
-    /// <summary>El perfil que tenía el personaje antes del primer cambio de cuerpo (null = ninguno).</summary>
+    // El perfil que tenía el personaje antes del primer cambio de cuerpo (null = ninguno).
     private string? bodyOriginal;
 
-    /// <summary>El cuerpo que se está editando (perfil elegido + huesos cambiados), o null si no hay.</summary>
+    // El cuerpo que se está editando (perfil elegido + huesos cambiados), o null si no hay.
     private BodyEdit? body;
 
-    /// <summary>El cuerpo actual lo armó la pareja: se aplica tal cual aunque no tenga "cambios" propios.</summary>
+    // El cuerpo actual lo armó la pareja: se aplica tal cual aunque no tenga "cambios" propios.
     private bool bodyFromPartner;
 
-    /// <summary>Perfil de C+ elegido (null = tu propio look) y tamaño general, para mostrarlos en la UI.</summary>
+    // Perfil de C+ elegido (null = tu propio look) y tamaño general, para mostrarlos en la UI.
     public Guid? BodyProfileId { get; private set; }
     public float BodyScale { get; private set; } = 1f;
     public bool HasBodyChanges => bodyIndex is not null;
@@ -104,12 +100,12 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
     public ActionResult Dye(int objectIndex, EquipSlot slot, ulong itemId, byte dye1, byte dye2) =>
         Dress(objectIndex, slot, itemId, dye1, dye2);
 
-    /// <summary>Activa el mod temporalmente (con las opciones dadas, o las del jugador) y pone la prenda que ese mod cambia.</summary>
+    // Activa el mod temporalmente (con las opciones dadas, o las del jugador) y pone la prenda que ese mod cambia.
     public ActionResult DressWithMod(int objectIndex, EquipSlot slot, ModRef mod, ulong itemId, byte dye1, byte dye2,
         ModOptionSelection? options = null) =>
         DressWithMod(objectIndex, slot, mod, itemId, dye1, dye2, options?.ToSettings());
 
-    /// <summary>Igual, con las opciones como datos (así llegan las de la pareja). null = las del jugador.</summary>
+    // Igual, con las opciones como datos (así llegan las de la pareja). null = las del jugador.
     public ActionResult DressWithMod(int objectIndex, EquipSlot slot, ModRef mod, ulong itemId, byte dye1, byte dye2,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? options)
     {
@@ -141,10 +137,8 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         };
     }
 
-    /// <summary>
-    /// Quita nuestros mods temporales y olvida la foto. Para cerrar sesión o descargar el plugin:
-    /// los ajustes temporales de Penumbra duran hasta reiniciar el juego si no se quitan.
-    /// </summary>
+    // Quita nuestros mods temporales y olvida la foto. Para cerrar sesión o descargar el plugin:
+    // los ajustes temporales de Penumbra duran hasta reiniciar el juego si no se quitan.
     public void Cleanup()
     {
         ResetBodyProfile();
@@ -154,7 +148,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         snapshot.Forget();
     }
 
-    /// <summary>Cambia las opciones de un mod (lo activa temporalmente si no lo estaba) y redibuja.</summary>
+    // Cambia las opciones de un mod (lo activa temporalmente si no lo estaba) y redibuja.
     public ActionResult ChangeModOptions(int objectIndex, ModRef mod, ModOptionSelection options) =>
         ChangeModOptions(objectIndex, mod, options.ToSettings());
 
@@ -167,7 +161,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         return new ActionResult($"Updated \"{mod.Name}\" options.", false);
     }
 
-    /// <summary>Cambia una o varias filas de tinte avanzado (varias = pegar un material entero).</summary>
+    // Cambia una o varias filas de tinte avanzado (varias = pegar un material entero).
     public ActionResult SetAdvancedDyes(int objectIndex, IReadOnlyDictionary<MaterialRow, RowValues> rows, bool legacy)
     {
         if (rows.Count == 0) return new ActionResult("Nothing to change.", false);
@@ -190,7 +184,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
             : $"{rows.Count} rows updated.", false);
     }
 
-    /// <summary>Devuelve filas al color del juego (o del mod). "Revert all" vuelve a poner las de tu diseño.</summary>
+    // Devuelve filas al color del juego (o del mod). "Revert all" vuelve a poner las de tu diseño.
     public ActionResult ResetAdvancedDyes(int objectIndex, IReadOnlyCollection<MaterialRow> rows)
     {
         if (rows.Count == 0) return new ActionResult("Nothing to reset.", false);
@@ -204,10 +198,8 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         return new ActionResult(ok ? (rows.Count == 1 ? "Row reset." : "Rows reset.") : GlamourerIpc.Describe(ec), !ok);
     }
 
-    /// <summary>
-    /// Elige el perfil de C+ base (null = el que ya tenías) y el tamaño general. Cambiar de perfil
-    /// descarta los huesos editados a mano (empiezan desde el perfil nuevo).
-    /// </summary>
+    // Elige el perfil de C+ base (null = el que ya tenías) y el tamaño general. Cambiar de perfil
+    // descarta los huesos editados a mano (empiezan desde el perfil nuevo).
     public ActionResult SetBody(int objectIndex, Guid? profileId, float scale)
     {
         try
@@ -234,7 +226,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         }
     }
 
-    /// <summary>Cambia un hueso (y su pareja del otro lado si <paramref name="mirror"/>), en vivo.</summary>
+    // Cambia un hueso (y su pareja del otro lado si mirror), en vivo.
     public ActionResult SetBone(int objectIndex, string bone, BoneTransform value, bool mirror)
     {
         try
@@ -250,7 +242,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         }
     }
 
-    /// <summary>Se pone el perfil de C+ que armó la pareja (con sus huesos y tamaño ya incluidos).</summary>
+    // Se pone el perfil de C+ que armó la pareja (con sus huesos y tamaño ya incluidos).
     public ActionResult SetBodyFromPartner(int objectIndex, string profileJson)
     {
         try
@@ -268,7 +260,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         }
     }
 
-    /// <summary>Devuelve un hueso al valor del perfil elegido.</summary>
+    // Devuelve un hueso al valor del perfil elegido.
     public ActionResult ResetBone(int objectIndex, string bone, bool mirror)
     {
         if (body is null) return new ActionResult("Nothing to reset.", false);
@@ -283,24 +275,24 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         }
     }
 
-    /// <summary>El hueso tal como se está mostrando ahora (perfil elegido + cambios).</summary>
+    // El hueso tal como se está mostrando ahora (perfil elegido + cambios).
     public BoneTransform GetBone(string bone) => body?.Get(bone) ?? BoneTransform.Identity;
 
     public bool IsBoneChanged(string bone) => body?.IsChanged(bone) ?? false;
 
-    /// <summary>El perfil temporal de C+ que tenemos puesto (lo que se le manda a la pareja), o null.</summary>
+    // El perfil temporal de C+ que tenemos puesto (lo que se le manda a la pareja), o null.
     public string? CurrentBodyJson => bodyIndex is not null && body is not null
         ? BodyProfile.WithOverallScale(body.ToJson(), BodyScale)
         : null;
 
-    /// <summary>Mods que activamos temporalmente (por carpeta).</summary>
+    // Mods que activamos temporalmente (por carpeta).
     public IReadOnlyCollection<string> ActiveMods => activeMods;
 
-    /// <summary>Quita nuestro perfil temporal de C+: vuelve tu perfil normal.</summary>
+    // Quita nuestro perfil temporal de C+: vuelve tu perfil normal.
     public ActionResult ResetBody() =>
         ResetBodyProfile() ? new ActionResult("Back to your own body.", false) : new ActionResult("Nothing to reset.", false);
 
-    /// <summary>Guarda el perfil que tenía el personaje antes de nuestro primer cambio de cuerpo.</summary>
+    // Guarda el perfil que tenía el personaje antes de nuestro primer cambio de cuerpo.
     private void CaptureOriginalBody(int objectIndex)
     {
         if (body is null && bodyIndex is null) bodyOriginal = customizePlus.GetActiveProfileJson(objectIndex);

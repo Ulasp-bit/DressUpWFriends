@@ -6,10 +6,8 @@ using Microsoft.AspNetCore.SignalR.Client;
 
 namespace DressUpWFriends.Relay.Tests;
 
-/// <summary>
-/// Levanta el relay en memoria (sin abrir puertos reales) y crea clientes SignalR
-/// que se comportan como el plugin.
-/// </summary>
+// Levanta el relay en memoria (sin abrir puertos reales) y crea clientes SignalR
+// que se comportan como el plugin.
 public sealed class RelayFixture : IAsyncDisposable
 {
     public WebApplicationFactory<Program> Factory { get; } = new();
@@ -36,7 +34,7 @@ public sealed class RelayFixture : IAsyncDisposable
     public ValueTask DisposeAsync() => Factory.DisposeAsync();
 }
 
-/// <summary>Un cliente de prueba que guarda cada evento que el servidor le manda.</summary>
+// Un cliente de prueba que guarda cada evento que el servidor le manda.
 public sealed class TestClient
 {
     public string Name { get; }
@@ -65,7 +63,7 @@ public sealed class TestClient
 
 public static class ChannelExtensions
 {
-    /// <summary>Espera el siguiente evento, o falla la prueba si no llega en 5 segundos.</summary>
+    // Espera el siguiente evento, o falla la prueba si no llega en 5 segundos.
     public static async Task<T> NextAsync<T>(this Channel<T> channel)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));

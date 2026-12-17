@@ -5,7 +5,7 @@ using Newtonsoft.Json.Linq;
 
 namespace DressUpWFriends.Plugin.Network;
 
-/// <summary>Lo que el plugin necesita del relay. El real usa SignalR; las pruebas usan uno en memoria.</summary>
+// Lo que el plugin necesita del relay. El real usa SignalR; las pruebas usan uno en memoria.
 public interface IRelayTransport
 {
     Task ConnectAsync();
@@ -23,17 +23,14 @@ public interface IRelayTransport
 
 public enum SessionState { Offline, Connecting, WaitingForPartner, Securing, Connected }
 
-/// <summary>Un mensaje (ya descifrado) de la pareja: tipo y datos.</summary>
+// Un mensaje (ya descifrado) de la pareja: tipo y datos.
 public sealed record SessionMessage(string Type, JObject Data);
 
-/// <summary>
-/// La sesión con la pareja: crear o usar un código, intercambiar llaves y mandar/recibir mensajes
-/// cifrados. Por el relay solo pasan dos tipos: "hello" (la llave pública) y "e2e" (todo lo demás,
-/// cifrado). Cualquier mensaje alterado o falso termina la sesión.
-///
-/// Los eventos del relay llegan en otros hilos; los mensajes se guardan en una cola y el plugin los
-/// procesa en el hilo del juego con <see cref="TryReceive"/>.
-/// </summary>
+// La sesión con la pareja: crear o usar un código, intercambiar llaves y mandar/recibir mensajes
+// cifrados. Por el relay solo pasan dos tipos: "hello" (la llave pública) y "e2e" (todo lo demás,
+// cifrado). Cualquier mensaje alterado o falso termina la sesión.
+// Los eventos del relay llegan en otros hilos; los mensajes se guardan en una cola y el plugin los
+// procesa en el hilo del juego con TryReceive.
 public sealed class PartnerSession(IRelayTransport transport) : IDisposable
 {
     private const string HelloKind = "hello";
@@ -48,16 +45,16 @@ public sealed class PartnerSession(IRelayTransport transport) : IDisposable
     public IRelayTransport Transport => transport;
     public SessionState State { get; private set; } = SessionState.Offline;
 
-    /// <summary>El código para dárselo a la pareja, mientras se espera.</summary>
+    // El código para dárselo a la pareja, mientras se espera.
     public string? Code { get; private set; }
 
-    /// <summary>Lo que los dos comparan para estar seguros de que nadie está en medio.</summary>
+    // Lo que los dos comparan para estar seguros de que nadie está en medio.
     public string? VerificationCode { get; private set; }
 
-    /// <summary>El último aviso para el jugador (en inglés), por ejemplo por qué se cortó.</summary>
+    // El último aviso para el jugador (en inglés), por ejemplo por qué se cortó.
     public string? Notice { get; private set; }
 
-    /// <summary>Etiqueta de identidad de esta sesión (ver <see cref="SecureChannel.IdentityTag"/>).</summary>
+    // Etiqueta de identidad de esta sesión (ver SecureChannel.IdentityTag).
     public string? IdentityTag(string name, ushort worldId)
     {
         lock (gate) return channel is { IsEstablished: true } ? channel.IdentityTag(name, worldId) : null;
@@ -92,10 +89,8 @@ public sealed class PartnerSession(IRelayTransport transport) : IDisposable
         Reset(SessionState.Offline, null);
     }
 
-    /// <summary>
-    /// Manda un mensaje cifrado a la pareja. Se envían uno tras otro en el orden en que se cifraron
-    /// (aunque se llame desde varios hilos): si llegaran desordenados, la pareja los tomaría por repetidos.
-    /// </summary>
+    // Manda un mensaje cifrado a la pareja. Se envían uno tras otro en el orden en que se cifraron
+    // (aunque se llame desde varios hilos): si llegaran desordenados, la pareja los tomaría por repetidos.
     public Task SendAsync(string type, JObject data)
     {
         lock (gate)
@@ -151,10 +146,8 @@ public sealed class PartnerSession(IRelayTransport transport) : IDisposable
 
     private void OnPaired() => StartChannel();
 
-    /// <summary>
-    /// Crea nuestro par de llaves y manda la pública (una sola vez por sesión). Puede pasar al recibir
-    /// "Paired" o, si el "hello" del otro llega antes que nuestro "Paired", al recibir ese "hello".
-    /// </summary>
+    // Crea nuestro par de llaves y manda la pública (una sola vez por sesión). Puede pasar al recibir
+    // "Paired" o, si el "hello" del otro llega antes que nuestro "Paired", al recibir ese "hello".
     private void StartChannel()
     {
         string key;
@@ -249,7 +242,7 @@ public sealed class PartnerSession(IRelayTransport transport) : IDisposable
         }
     }
 
-    /// <summary>Los errores del relay vienen como "An unexpected error... HubException: mensaje". Nos quedamos con el mensaje.</summary>
+    // Los errores del relay vienen como "An unexpected error... HubException: mensaje". Nos quedamos con el mensaje.
     private static string Clean(string message)
     {
         var at = message.LastIndexOf("HubException: ", StringComparison.Ordinal);

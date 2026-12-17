@@ -2,16 +2,14 @@ using Newtonsoft.Json.Linq;
 
 namespace DressUpWFriends.Plugin.Dressing;
 
-/// <summary>Lo que lleva puesto un espacio: la prenda y sus dos tintes.</summary>
+// Lo que lleva puesto un espacio: la prenda y sus dos tintes.
 public readonly record struct WornItem(ulong ItemId, byte Dye1, byte Dye2);
 
-/// <summary>Lee el equipo desde el JSON de estado de Glamourer (lo que devuelve GetState).</summary>
+// Lee el equipo desde el JSON de estado de Glamourer (lo que devuelve GetState).
 public static class GlamourerStateReader
 {
-    /// <summary>
-    /// Forma del JSON: { "Equipment": { "Head": { "ItemId": 123, "Stain": 5, "Stain2": 0, ... }, ... } }.
-    /// Los espacios que falten o vengan mal formados simplemente no aparecen en el resultado.
-    /// </summary>
+    // Forma del JSON: { "Equipment": { "Head": { "ItemId": 123, "Stain": 5, "Stain2": 0, ... }, ... } }.
+    // Los espacios que falten o vengan mal formados simplemente no aparecen en el resultado.
     public static Dictionary<EquipSlot, WornItem> ReadEquipment(JObject? state)
     {
         var result = new Dictionary<EquipSlot, WornItem>();

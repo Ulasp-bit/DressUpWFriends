@@ -7,10 +7,8 @@ using DressUpWFriends.Plugin.Network;
 
 namespace DressUpWFriends.Plugin.Windows;
 
-/// <summary>
-/// Ventana de ajustes: tema de colores, comportamiento de la sesión, carpeta de Penumbra y relay.
-/// Usa el mismo tema que la ventana principal.
-/// </summary>
+// Ventana de ajustes: tema de colores, comportamiento de la sesión, carpeta de Penumbra y relay.
+// Usa el mismo tema que la ventana principal.
 public sealed class SettingsWindow : Window
 {
     private readonly PartnerLink link;
@@ -89,7 +87,7 @@ public sealed class SettingsWindow : Window
         }
     }
 
-    /// <summary>Tarjeta de un tema: su fondo, su nombre y tres muestras de color; la elegida lleva borde de acento.</summary>
+    // Tarjeta de un tema: su fondo, su nombre y tres muestras de color; la elegida lleva borde de acento.
     private static bool ThemeCard(ThemePalette palette, Vector2 size)
     {
         var selected = Theme.Current == palette;

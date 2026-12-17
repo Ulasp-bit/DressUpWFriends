@@ -10,15 +10,12 @@ using SceneObject = FFXIVClientStructs.FFXIV.Client.Graphics.Scene.Object;
 
 namespace DressUpWFriends.Plugin.Interop;
 
-/// <summary>
-/// Las tablas de colores que el juego tiene en la tarjeta gráfica para cada material de una prenda.
-///
-/// Leer: copia la textura a una textura "staging" (memoria que la CPU puede leer), la lee y la libera.
-/// Escribir (solo para la mirilla): crea una textura nueva con la función del propio juego y la pone en
-/// lugar de la vieja, igual que el resaltado de Glamourer. No pasa por el estado de Glamourer, así que
-/// no recarga el material ni hace parpadear la ropa.
-/// Todo hay que llamarlo desde el hilo de dibujo (UiBuilder.Draw), igual que hace Glamourer.
-/// </summary>
+// Las tablas de colores que el juego tiene en la tarjeta gráfica para cada material de una prenda.
+// Leer: copia la textura a una textura "staging" (memoria que la CPU puede leer), la lee y la libera.
+// Escribir (solo para la mirilla): crea una textura nueva con la función del propio juego y la pone en
+// lugar de la vieja, igual que el resaltado de Glamourer. No pasa por el estado de Glamourer, así que
+// no recarga el material ni hace parpadear la ropa.
+// Todo hay que llamarlo desde el hilo de dibujo (UiBuilder.Draw), igual que hace Glamourer.
 public static unsafe class GameColorTables
 {
     private const int MaterialsPerModel = MaterialRow.MaterialsPerItem;
@@ -29,13 +26,11 @@ public static unsafe class GameColorTables
         EquipSlot.Ears, EquipSlot.Neck, EquipSlot.Wrists, EquipSlot.RightRing, EquipSlot.LeftRing,
     ];
 
-    /// <summary>Una tabla tal cual está en la GPU: valores Half fila tras fila, sin relleno.</summary>
+    // Una tabla tal cual está en la GPU: valores Half fila tras fila, sin relleno.
     public sealed record RawTable(Half[] Data, int Width, int Height);
 
-    /// <summary>
-    /// Las tablas de los 10 materiales posibles de la prenda (null donde el material no existe),
-    /// o null si el personaje o la prenda no están cargados.
-    /// </summary>
+    // Las tablas de los 10 materiales posibles de la prenda (null donde el material no existe),
+    // o null si el personaje o la prenda no están cargados.
     public static ColorTable?[]? Read(nint characterAddress, EquipSlot slot)
     {
         if (!TrySlotTextures(characterAddress, slot, out var textures)) return null;
@@ -51,7 +46,7 @@ public static unsafe class GameColorTables
         return result;
     }
 
-    /// <summary>La tabla cruda de un material, o null si no existe.</summary>
+    // La tabla cruda de un material, o null si no existe.
     public static RawTable? ReadRaw(nint characterAddress, EquipSlot slot, int material)
     {
         if (material is < 0 or >= MaterialsPerModel || !TrySlotTextures(characterAddress, slot, out var textures)) return null;
@@ -59,10 +54,8 @@ public static unsafe class GameColorTables
         return texture == null ? null : ReadTexture(texture);
     }
 
-    /// <summary>
-    /// Pone una tabla nueva en un material: crea la textura con la función del juego, le copia los datos
-    /// y la cambia por la vieja (soltando la vieja). Devuelve false si no se pudo.
-    /// </summary>
+    // Pone una tabla nueva en un material: crea la textura con la función del juego, le copia los datos
+    // y la cambia por la vieja (soltando la vieja). Devuelve false si no se pudo.
     public static bool Replace(nint characterAddress, EquipSlot slot, int material, RawTable table)
     {
         if (material is < 0 or >= MaterialsPerModel || !TrySlotTextures(characterAddress, slot, out var textures)) return false;
@@ -95,7 +88,7 @@ public static unsafe class GameColorTables
         return true;
     }
 
-    /// <summary>Las 10 casillas de textura de la prenda dentro del modelo del personaje.</summary>
+    // Las 10 casillas de textura de la prenda dentro del modelo del personaje.
     private readonly struct SlotTextures(KernelTexture** first)
     {
         public KernelTexture* this[int material] => first[material];

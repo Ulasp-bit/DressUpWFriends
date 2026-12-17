@@ -7,10 +7,8 @@ using Newtonsoft.Json.Linq;
 
 namespace DressUpWFriends.Plugin.Tests;
 
-/// <summary>
-/// De punta a punta: dos sesiones del plugin contra el relay real (levantado en memoria, sin red).
-/// Comprueba que el plugin y el servidor hablan el mismo protocolo.
-/// </summary>
+// De punta a punta: dos sesiones del plugin contra el relay real (levantado en memoria, sin red).
+// Comprueba que el plugin y el servidor hablan el mismo protocolo.
 public sealed class RealRelayTests : IAsyncLifetime
 {
     private readonly WebApplicationFactory<Program> relay = new();
