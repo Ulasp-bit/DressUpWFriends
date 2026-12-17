@@ -1,0 +1,491 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
+using Dalamud.Interface.Components;
+using Dalamud.Interface.Windowing;
+using DressUpWFriends.Plugin.Dressing;
+using DressUpWFriends.Plugin.Network;
+using DressUpWFriends.Plugin.Interop;
+using DressUpWFriends.Plugin.Ipc;
+using DressUpWFriends.Plugin.Mods;
+using Glamourer.Api.Enums;
+
+namespace DressUpWFriends.Plugin.Windows;
+
+public sealed partial class MainWindow
+{
+    private void DrawDressUp()
+    {
+        var data = catalogs();
+        if (data is null)
+        {
+            ImGui.TextColored(Grey, "Loading game data...");
+            return;
+        }
+        DrawTargetPicker();
+        if (TargetIndex() is not { } index)
+        {
+            ImGui.TextColored(Grey, dressPartner
+                ? "Your partner isn't nearby. Stand close to each other to dress them."
+                : "Log in to a character first.");
+            return;
+        }
+
+        var conflicts = Timed("conflicts", () => ModConflictsNow(index));
+        var footer = ImGui.GetFrameHeightWithSpacing() * (1 + conflicts.Count);
+        if (ImGui.BeginChild("##slots", new Vector2(250, -footer), true))
+        {
+            // Una línea por espacio: nombre del espacio y, en gris, lo que lleva puesto.
+            foreach (var slot in EquipSlots.DisplayOrder)
+            {
+                var current = worn.TryGetValue(slot, out var w) ? data.Items.Get((uint)w.ItemId)?.Name : null;
+                var start = ImGui.GetCursorPos();
+                if (ImGui.Selectable($"{slot.DisplayName()}###slot{slot}", !bodySelected && selectedSlot == slot))
+                    SelectSlot(slot);
+                if (current is not null && ImGui.IsItemHovered()) ImGui.SetTooltip(current);
+                ImGui.SetCursorPos(start with { X = start.X + 78 });
+                ImGui.TextColored(Grey, current ?? "-");
+            }
+
+            // El cuerpo (Customize+), debajo de las prendas.
+            ImGui.Separator();
+            if (ImGui.Selectable("Customize+###bodyShape", bodySelected))
+            {
+                if (TargetIndex() is { } player) ApplyPendingDye(player, force: true);
+                bodySelected = true;
+            }
+        }
+        ImGui.EndChild();
+
+        ImGui.SameLine();
+        if (ImGui.BeginChild("##editor", new Vector2(0, -footer), true))
+        {
+            if (bodySelected) Timed("body editor", () => DrawBodyEditor(index));
+            else Timed("slot editor", () => DrawSlotEditor(data, index));
+        }
+        ImGui.EndChild();
+
+        DrawConflicts(index, conflicts);
+        ImGui.BeginDisabled(!dresser.HasChanges);
+        if (ImGui.Button("Revert all changes"))
+            Report(dresser.RevertAll(index));
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip("Go back to exactly how you looked before your first change here.\nMods are only enabled temporarily.");
+        ImGui.SameLine();
+        if (ImGui.Button("Refresh")) RefreshWorn();
+        ImGui.SameLine();
+        ImGui.BeginDisabled(dressPartner);
+        if (ImGui.Button("Save look")) AskToSave(SaveMode.Normal);
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip(dressPartner
+                ? "Your partner saves their own look."
+                : "Save what you're wearing as a Glamourer design, with its mods and their options.");
+        if (lastResult is { } r)
+        {
+            ImGui.SameLine();
+            ImGui.TextColored(r.IsError ? Red : Green, r.Text);
+        }
+    }
+
+    /// <summary>
+    /// Editor del espacio elegido, de arriba a abajo: cabecera, qué ponerse (combobox con buscador de
+    /// prendas del juego o de mods) y, debajo, los tintes. Como la elección es un combobox, abrir los
+    /// tintes avanzados no queda empujado hacia abajo por una lista larga.
+    /// </summary>
+    private void DrawSlotEditor(Catalogs data, int index)
+    {
+        var currentWorn = worn.GetValueOrDefault(selectedSlot);
+        var currentItem = data.Items.Get((uint)currentWorn.ItemId);
+
+        ImGui.TextUnformatted($"{selectedSlot.DisplayName()}:");
+        ImGui.SameLine();
+        ImGui.TextColored(Grey, currentItem?.Name ?? "-");
+
+        // Tintes arriba. Los avanzados se abren en una ventana aparte, pegada a la derecha.
+        // Si ya lleva algo, se re-aplica al cambiar el tinte; si no, se usan al ponerse una prenda.
+        var dyeCount = currentItem?.DyeCount ?? 2;
+        if (DrawDyeCombo("Dye 1", data.Dyes, ref dye1, enabled: dyeCount >= 1) && currentItem is not null)
+            ChangeVanillaDye(index, currentWorn.ItemId);
+        ImGui.SameLine();
+        if (DrawDyeCombo("Dye 2", data.Dyes, ref dye2, enabled: dyeCount >= 2) && currentItem is not null)
+            ChangeVanillaDye(index, currentWorn.ItemId);
+        ImGui.SameLine();
+        var wasOpen = advancedDyes;
+        if (wasOpen) ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetColorU32(ImGuiCol.ButtonActive));
+        if (ImGui.Button(advancedDyes ? "Advanced dyes <<" : "Advanced dyes >>")) advancedDyes = !advancedDyes;
+        if (wasOpen) ImGui.PopStyleColor();
+        if (advancedDyes) sideDyes = (index, currentItem);
+
+        // Qué ponerse: las dos pestañas y, debajo, el combobox.
+        ImGui.Separator();
+        var showMods = view == EditorView.Mods;
+        DrawToggle("##itemKind", ref showMods, "Game items", "Penumbra mods");
+        view = showMods ? EditorView.Mods : EditorView.GameItems;
+        if (view == EditorView.Mods) DrawModPicker(index, currentItem);
+        else DrawItemPicker(data, index, currentItem);
+    }
+
+    /// <summary>
+    /// Tinte del juego en la prenda que ya lleva. Si esa prenda tiene tintes avanzados, se quitan antes:
+    /// si no, el tinte nuevo queda mezclado con los colores avanzados y se ve raro.
+    /// </summary>
+    private void ChangeVanillaDye(int index, ulong itemId)
+    {
+        if (pendingDye is { } p && p.Row.Slot == selectedSlot) { pendingDye = null; dyePreview = null; }
+        var advanced = materials.Keys.Where(r => r.Slot == selectedSlot).ToList();
+        if (advanced.Count > 0)
+        {
+            var reset = dresser.ResetAdvancedDyes(index, advanced);
+            if (reset.IsError) { Report(reset); return; }
+            foreach (var row in advanced) materials.Remove(row);
+            localEdits.Clear();
+            liveTablesRefreshAt = DateTime.UtcNow.AddMilliseconds(300);
+        }
+        Report(dresser.Dye(index, selectedSlot, itemId, dye1, dye2));
+    }
+
+    /// <summary>Combobox con buscador de prendas del juego. Elegir una la pone al momento.</summary>
+    private void DrawItemPicker(Catalogs data, int index, CatalogItem? currentItem)
+    {
+        ImGui.SetNextItemWidth(-1);
+        if (!ImGui.BeginCombo("##itemCombo", currentItem?.Name ?? "Choose an item...", ImGuiComboFlags.HeightLarge)) return;
+
+        SearchBox("##itemSearch", $"Search {selectedSlot.DisplayName().ToLowerInvariant()} items...", ref itemSearch);
+        var results = data.Items.Search(selectedSlot, itemSearch);
+        foreach (var item in results)
+        {
+            if (ImGui.Selectable($"{item.Name}###item{item.Id}", item.Id == currentItem?.Id))
+                Report(dresser.Dress(index, selectedSlot, item.Id, dye1, dye2));
+        }
+        if (results.Count == 0) ImGui.TextColored(Grey, "No items found.");
+        else if (results.Count >= 200) ImGui.TextColored(Grey, "Showing the first 200. Type to narrow down.");
+        ImGui.EndCombo();
+    }
+
+    /// <summary>
+    /// Combobox con buscador de mods de Penumbra que cambian este espacio. Al elegir uno aparecen, debajo,
+    /// su prenda (otro combobox), el botón Equip y sus opciones.
+    /// </summary>
+    private void DrawModPicker(int index, CatalogItem? currentItem)
+    {
+        var catalog = mods();
+        var reloadWidth = ImGui.CalcTextSize("Reload").X + ImGui.GetStyle().FramePadding.X * 2 + ImGui.GetStyle().ItemSpacing.X;
+        ImGui.SetNextItemWidth(-reloadWidth);
+        var preview = openMod is { } open ? open.Name + (dresser.IsModActive(open.Directory) ? "  (on)" : "") : "Choose a mod...";
+        if (ImGui.BeginCombo("##modCombo", preview, ImGuiComboFlags.HeightLarge))
+        {
+            SearchBox("##modSearch", "Search by mod or item name...", ref modSearch);
+            if (catalog is null)
+            {
+                ImGui.TextColored(Grey, "Reading your Penumbra mods...");
+            }
+            else
+            {
+                var results = catalog.Search(selectedSlot, modSearch);
+                foreach (var match in results)
+                {
+                    var active = dresser.IsModActive(match.Mod.Directory);
+                    var items = match.Items.Count == 1 ? match.Items[0].Name : $"{match.Items.Count} items";
+                    if (ImGui.Selectable($"{match.Mod.Name}{(active ? "  (on)" : "")}###mod{match.Mod.Directory}", openMod == match.Mod))
+                        OpenMod(match.Mod, match.Items);
+                    ImGui.SameLine();
+                    ImGui.TextColored(Grey, $"  {items}");
+                }
+                if (results.Count == 0)
+                    ImGui.TextColored(Grey, catalog.Count == 0 ? "No Penumbra mods that change gear were found." : "No mods found for this slot.");
+            }
+            ImGui.EndCombo();
+        }
+        ImGui.SameLine();
+        if (ImGui.Button("Reload"))
+        {
+            modOptions.Clear();
+            reloadMods();
+        }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Read the mod list from Penumbra again (after installing or changing mods).");
+
+        if (openMod is { } mod) DrawModDetail(index, mod, currentItem);
+    }
+
+    /// <summary>El mod elegido: su prenda para este espacio, el botón para equipar y sus opciones.</summary>
+    private void DrawModDetail(int index, ModRef mod, CatalogItem? currentItem)
+    {
+        var items = mods()?.Search(selectedSlot, "").FirstOrDefault(m => m.Mod.Directory == mod.Directory)?.Items ?? [];
+        if (items.Count == 0)
+        {
+            ImGui.TextColored(Grey, "This mod doesn't change anything in this slot.");
+            return;
+        }
+
+        // Prenda (si solo hay una, se elige sola) y el botón Equip en la misma línea.
+        if (items.All(i => i.Id != openModItem)) openModItem = items[0].Id;
+        var chosen = items.First(i => i.Id == openModItem);
+        var active = dresser.IsModActive(mod.Directory);
+        var wearingIt = active && currentItem?.Id == openModItem;
+        var equipLabel = wearingIt ? "Apply again" : "Equip";
+        var equipWidth = ImGui.CalcTextSize(equipLabel).X + ImGui.GetStyle().FramePadding.X * 2 + ImGui.GetStyle().ItemSpacing.X;
+
+        ImGui.SetNextItemWidth(-equipWidth);
+        ImGui.BeginDisabled(items.Count == 1);
+        if (ImGui.BeginCombo("##modItem", chosen.Name))
+        {
+            foreach (var item in items)
+                if (ImGui.Selectable($"{item.Name}###mi{item.Id}", openModItem == item.Id)) openModItem = item.Id;
+            ImGui.EndCombo();
+        }
+        ImGui.EndDisabled();
+
+        ImGui.SameLine();
+        if (ImGui.Button(equipLabel))
+            Report(dresser.DressWithMod(index, selectedSlot, mod, openModItem, dye1, dye2, modOptions.GetValueOrDefault(mod.Directory)));
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip($"The mod is enabled only temporarily, with priority {PenumbraIpc.TemporaryPriority:N0} so it wins over your other mods.");
+
+        // Opciones, siempre a la vista.
+        ImGui.Separator();
+        ImGui.TextUnformatted("Options");
+        ImGui.SameLine();
+        ImGui.TextColored(Grey, active ? "(changes show right away)" : "(applied when you press Equip)");
+        if (ImGui.BeginChild("##modOptions", Vector2.Zero, false))
+            DrawModOptions(index, mod, applyNow: active);
+        ImGui.EndChild();
+    }
+
+    private void OpenMod(ModRef mod, IReadOnlyList<CatalogItem> items)
+    {
+        openMod = mod;
+        var currentId = worn.GetValueOrDefault(selectedSlot).ItemId;
+        openModItem = items.FirstOrDefault(i => i.Id == currentId)?.Id ?? items[0].Id;
+    }
+
+    /// <summary>
+    /// Opciones del mod (como en Penumbra): listas para los grupos de "elige uno" y casillas para los de
+    /// varias. Se leen de Penumbra la primera vez. Si el mod ya está puesto, cada cambio se aplica al momento.
+    /// </summary>
+    private void DrawModOptions(int index, ModRef mod, bool applyNow)
+    {
+        if (!modOptions.TryGetValue(mod.Directory, out var selection))
+        {
+            // Las opciones salen de TU Penumbra (como tienes el mod configurado), también al vestir a tu
+            // pareja: en tu pantalla su colección es otra y ahí el mod suele estar apagado.
+            var source = dressPartner ? localPlayerIndex() ?? index : index;
+            try { selection = penumbra.GetOptions(source, mod.Directory); }
+            catch (Exception) { selection = null; }
+            modOptions[mod.Directory] = selection;
+        }
+
+        if (selection is null || selection.Groups.Count == 0)
+        {
+            ImGui.TextColored(Grey, "This mod has no options.");
+            return;
+        }
+
+        var changed = false;
+        foreach (var group in selection.Groups)
+        {
+            if (group.IsSingle)
+            {
+                ImGui.SetNextItemWidth(260);
+                var current = selection.Selected(group.Name).FirstOrDefault() ?? "";
+                if (ImGui.BeginCombo($"{group.Name}###grp{mod.Directory}{group.Name}", current))
+                {
+                    foreach (var option in group.Options)
+                    {
+                        if (ImGui.Selectable($"{option}###o{option}", option == current) && option != current)
+                        {
+                            selection.Select(group.Name, option);
+                            changed = true;
+                        }
+                    }
+                    ImGui.EndCombo();
+                }
+            }
+            else
+            {
+                ImGui.TextColored(Grey, group.Name);
+                // Las casillas una al lado de otra, saltando de línea cuando ya no caben.
+                var right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
+                var first = true;
+                foreach (var option in group.Options)
+                {
+                    var width = ImGui.GetFrameHeight() + ImGui.GetStyle().ItemInnerSpacing.X + ImGui.CalcTextSize(option).X;
+                    if (!first)
+                    {
+                        ImGui.SameLine(0, 12);
+                        if (ImGui.GetCursorScreenPos().X + width > right) ImGui.NewLine();
+                    }
+                    first = false;
+
+                    var on = selection.Selected(group.Name).Contains(option);
+                    if (ImGui.Checkbox($"{option}###chk{mod.Directory}{group.Name}{option}", ref on))
+                    {
+                        selection.Toggle(group.Name, option, on);
+                        changed = true;
+                    }
+                }
+            }
+        }
+        if (changed && applyNow) Report(dresser.ChangeModOptions(index, mod, selection));
+    }
+
+
+    private void SelectSlot(EquipSlot slot)
+    {
+        if (TargetIndex() is { } player) ApplyPendingDye(player, force: true);
+        bodySelected = false;
+        // Guardar dónde quedó el espacio que dejamos y recuperar el del nuevo.
+        slotViews[selectedSlot] = (view, openMod, openModItem, itemSearch, modSearch);
+        (view, openMod, openModItem, itemSearch, modSearch) =
+            slotViews.TryGetValue(slot, out var saved) ? saved : (view, null, 0u, "", "");
+        selectedSlot = slot;
+        liveTables = null;
+        localEdits.Clear();
+        SyncDyes();
+    }
+
+    /// <summary>Los selectores de tinte muestran los que ya lleva la prenda del espacio elegido.</summary>
+    private void SyncDyes()
+    {
+        var w = worn.GetValueOrDefault(selectedSlot);
+        dye1 = w.Dye1;
+        dye2 = w.Dye2;
+    }
+
+    private void DrawTargetPicker()
+    {
+        if (!link.Ready) return;
+        ImGui.TextUnformatted("Dressing:");
+        ImGui.SameLine();
+        var partner = dressPartner;
+        DrawToggle("##target", ref partner, "Yourself", "Your partner");
+        if (partner != dressPartner) SetTarget(partner);
+        if (dressPartner)
+        {
+            ImGui.SameLine();
+            var allows = link.PartnerAllows;
+            var list = new[] { ("gear", allows.Gear), ("dyes", allows.Dyes), ("mods", allows.Mods), ("body", allows.Body) }
+                .Where(p => p.Item2).Select(p => p.Item1).ToList();
+            ImGui.TextColored(Grey, list.Count == 0 ? "(they don't allow any changes)" : $"(they allow: {string.Join(", ", list)})");
+        }
+    }
+
+    private void SetTarget(bool partner)
+    {
+        if (TargetIndex() is { } current) ApplyPendingDye(current, force: true);
+        StopHighlight();
+        dressPartner = partner;
+        slotViews.Clear();
+        openMod = null;
+        liveTables = null;
+        localEdits.Clear();
+        skeletonBones = null;
+        pendingBone = null;
+        RefreshWorn();
+    }
+
+    /// <summary>Selector de tinte con muestra de color y buscador. Devuelve true si cambió.</summary>
+    private bool DrawDyeCombo(string label, DyeCatalog dyes, ref byte dyeId, bool enabled)
+    {
+        var current = dyes.Get(dyeId);
+        var changed = false;
+
+        ImGui.BeginDisabled(!enabled);
+        ImGui.ColorButton($"##{label}swatch", current.Id == 0 ? Vector4.Zero : current.Color, ImGuiColorEditFlags.NoTooltip, new Vector2(ImGui.GetFrameHeight()));
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(170);
+        if (ImGui.BeginCombo($"{label}##combo", current.Name))
+        {
+            ImGui.SetNextItemWidth(-1);
+            ImGui.InputTextWithHint("##dyeSearch", "Search dyes...", ref dyeSearch, 50);
+            foreach (var dye in dyes.Search(dyeSearch))
+            {
+                ImGui.ColorButton($"##sw{dye.Id}", dye.Id == 0 ? Vector4.Zero : dye.Color, ImGuiColorEditFlags.NoTooltip, new Vector2(ImGui.GetTextLineHeight()));
+                ImGui.SameLine();
+                if (ImGui.Selectable($"{dye.Name}###dye{dye.Id}", dye.Id == dyeId))
+                {
+                    dyeId = dye.Id;
+                    changed = true;
+                }
+            }
+            ImGui.EndCombo();
+        }
+        ImGui.EndDisabled();
+        return changed;
+    }
+
+    // Archivos que cambia cada mod con sus opciones (se leen en segundo plano y se guardan por mod+opciones).
+    private readonly Dictionary<string, Task<IReadOnlySet<string>>> modPaths = [];
+    private string? conflictKey;
+    private IReadOnlyList<ModConflict> conflictsShown = [];
+
+    /// <summary>Los choques entre los mods puestos (vacío mientras se calculan).</summary>
+    private IReadOnlyList<ModConflict> ModConflictsNow(int index)
+    {
+        IReadOnlyList<WornMod> worn;
+        try { worn = dresser.WornMods; }
+        catch (Exception) { return []; }
+        if (worn.Count < 2) return conflictsShown = [];
+
+        // Las opciones "null" son las que tienes tú en Penumbra (también al vestir a tu pareja: son tus mods).
+        var key = string.Join("|", worn.Select(w => $"{w.Mod.Directory}:{w.Priority}:{OptionsKey(w.Options)}"));
+        if (key != conflictKey)
+        {
+            conflictKey = key;
+            conflictsShown = [];
+            string modRoot;
+            try { modRoot = penumbra.ModRoot(); }
+            catch (Exception) { return []; }
+            var own = localPlayerIndex() ?? index;
+            foreach (var w in worn)
+            {
+                var pathsKey = $"{w.Mod.Directory}:{OptionsKey(w.Options)}";
+                if (modPaths.ContainsKey(pathsKey)) continue;
+                IReadOnlyDictionary<string, IReadOnlyList<string>> options;
+                try { options = w.Options ?? penumbra.GetOptions(own, w.Mod.Directory)?.ToSettings() ?? new Dictionary<string, IReadOnlyList<string>>(); }
+                catch (Exception) { options = new Dictionary<string, IReadOnlyList<string>>(); }
+                var directory = w.Mod.Directory;
+                modPaths[pathsKey] = Task.Run(() => ModConflicts.ChangedPaths(modRoot, directory, options));
+            }
+            pendingConflicts = worn;
+        }
+        if (pendingConflicts is { } pending)
+        {
+            var tasks = pending.Select(w => modPaths[$"{w.Mod.Directory}:{OptionsKey(w.Options)}"]).ToList();
+            if (tasks.All(t => t.IsCompleted))
+            {
+                pendingConflicts = null;
+                conflictsShown = ModConflicts.Find(pending.Zip(tasks, (w, t) =>
+                    new WornModFiles(w.Mod, w.Priority, t.IsCompletedSuccessfully ? t.Result : new HashSet<string>())).ToList());
+            }
+        }
+        return conflictsShown;
+    }
+
+    private IReadOnlyList<WornMod>? pendingConflicts;
+
+    private static string OptionsKey(IReadOnlyDictionary<string, IReadOnlyList<string>>? options) =>
+        options is null ? "own" : string.Join(";", options.OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key}={string.Join(",", g.Value)}"));
+
+    /// <summary>Un aviso por choque, con un botón por mod para elegir cuál se ve.</summary>
+    private void DrawConflicts(int index, IReadOnlyList<ModConflict> conflicts)
+    {
+        foreach (var (conflict, i) in conflicts.Select((c, i) => (c, i)))
+        {
+            var shows = conflict.Winner is { } w ? $"\"{Short(w.Name)}\" shows." : "Only one of them shows.";
+            ImGui.TextColored(Yellow, $"\"{Short(conflict.First.Name)}\" and \"{Short(conflict.Second.Name)}\" both change {string.Join(", ", conflict.Parts)}. {shows}");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Both mods replace the same game files, so only one can show there.\nChoose which one; it goes above the other in Penumbra.");
+            foreach (var mod in new[] { conflict.First, conflict.Second })
+            {
+                ImGui.SameLine();
+                ImGui.BeginDisabled(conflict.Winner == mod);
+                if (ImGui.SmallButton($"Use {Short(mod.Name)}###prefer{i}{mod.Directory}")) Report(dresser.PreferMod(index, mod));
+                ImGui.EndDisabled();
+            }
+        }
+    }
+
+    private static string Short(string name) => name.Length <= 28 ? name : name[..25] + "...";
+}
