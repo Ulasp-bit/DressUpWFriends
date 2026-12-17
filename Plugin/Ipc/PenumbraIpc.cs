@@ -53,7 +53,7 @@ public sealed class PenumbraIpc(IDalamudPluginInterface pi)
     public PenumbraApiEc DeleteInstalledMod(string modDirectory) => deleteMod.Invoke(modDirectory, string.Empty);
 
     /// <summary>Lo pone en una carpeta de la lista de mods de Penumbra (solo para ordenar).</summary>
-    public PenumbraApiEc SortInto(string modDirectory, string sortPath) => setModPath.Invoke(modDirectory, string.Empty, sortPath);
+    public PenumbraApiEc SortInto(string modDirectory, string sortPath) => setModPath.Invoke(modDirectory, sortPath);
 
     /// <summary>Qué archivo carga de verdad ese personaje para esa ruta del juego (para diagnosticar).</summary>
     public string ResolveFor(string gamePath, int objectIndex) => resolveGameObjectPath.Invoke(gamePath, objectIndex);

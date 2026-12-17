@@ -730,7 +730,10 @@ public sealed class MainWindow : Window
     {
         if (!modOptions.TryGetValue(mod.Directory, out var selection))
         {
-            try { selection = penumbra.GetOptions(index, mod.Directory); }
+            // Las opciones salen de TU Penumbra (como tienes el mod configurado), también al vestir a tu
+            // pareja: en tu pantalla su colección es otra y ahí el mod suele estar apagado.
+            var source = dressPartner ? localPlayerIndex() ?? index : index;
+            try { selection = penumbra.GetOptions(source, mod.Directory); }
             catch (Exception) { selection = null; }
             modOptions[mod.Directory] = selection;
         }
