@@ -24,7 +24,7 @@ public sealed partial class MainWindow
         }
         if (TargetIndex() is not { } index)
         {
-            ImGui.TextColored(Grey, dressPartner
+            Wrapped(Grey, dressPartner
                 ? "Your partner isn't nearby. Stand close to each other to dress them."
                 : "Log in to a character first.");
             return;
@@ -65,6 +65,7 @@ public sealed partial class MainWindow
         var saveX = ImGui.GetContentRegionMax().X - saveWidth;
 
         // El último mensaje, con su icono; se desvanece a los pocos segundos (el tooltip lo muestra entero).
+        if (lastResult is { Shown: null } fresh) lastResult = fresh with { Shown = DateTime.UtcNow };
         if (lastResult is { } r && UiText.MessageAlpha(r.Shown, DateTime.UtcNow) is var alpha and > 0)
         {
             var color = Theme.WithAlpha(r.IsError ? Red : Green, alpha);

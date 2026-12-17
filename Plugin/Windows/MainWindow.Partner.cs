@@ -17,7 +17,7 @@ public sealed partial class MainWindow
     /// <summary>Cosas de la pareja que pasan cada frame: sus respuestas, refrescar su look y volver a "tú" si se cortó.</summary>
     private void PartnerFrame()
     {
-        while (link.TryTakeResult(out var result)) lastResult = (result.Text, result.IsError, DateTime.UtcNow);
+        while (link.TryTakeResult(out var result)) lastResult = (result.Text, result.IsError, null);
 
         if (dressPartner && !link.Ready)
         {
@@ -34,7 +34,7 @@ public sealed partial class MainWindow
 
     private void DrawPartner()
     {
-        if (Theme.Section("Session", "secSession"))
+        Theme.Heading("Session");
         {
             switch (link.State)
             {
@@ -56,11 +56,12 @@ public sealed partial class MainWindow
             }
 
             if (link.Notice is { } notice && link.State == SessionState.Offline)
-                ImGui.TextColored(Red, notice);
+                Wrapped(Red, notice);
         }
 
         ImGui.Spacing();
-        if (Theme.Section("What your partner can change on you", "secPermissions")) DrawMyPermissions();
+        Theme.Heading("What your partner can change on you");
+        DrawMyPermissions();
     }
 
     /// <summary>Recuadro con borde (las "tarjetas" de la página). Su alto se da en líneas de controles.</summary>
@@ -145,7 +146,7 @@ public sealed partial class MainWindow
         }
 
         var (waiting, bytes, sending, limit) = link.TransferStatus;
-        var lines = 2f + (waiting > 0 ? 1 : 0) + (sending > 0 ? 1 : 0) + (limit ? 1 : 0);
+        var lines = 2f + (waiting > 0 ? 1 : 0) + (sending > 0 ? 1 : 0);
         if (BeginCard("##partnerCard", lines))
         {
             var near = link.PartnerIndex is not null;
@@ -163,7 +164,6 @@ public sealed partial class MainWindow
             if (ImGui.IsItemHovered()) ImGui.SetTooltip("Ends the session. What your partner put on you stays until you revert it.");
 
             ImGui.TextColored(Grey, $"They allow: {UiText.Allows(link.PartnerAllows)}");
-            if (limit) ImGui.TextColored(Red, "Your partner's mods passed the 2 GB limit for this session; some won't show.");
             // Barra de lo que falta por llegar (respecto al máximo pendiente de esta tanda).
             transferPeak = waiting > 0 ? Math.Max(transferPeak, bytes) : 0;
             if (waiting > 0)
@@ -176,6 +176,8 @@ public sealed partial class MainWindow
             if (sending > 0) ImGui.TextColored(Grey, $"Sending {sending} mod file(s) to your partner...");
         }
         ImGui.EndChild();
+        // Fuera de la tarjeta (de alto fijo) para que pueda ocupar varias líneas.
+        if (limit) Wrapped(Red, "Your partner's mods passed the 2 GB limit for this session; some won't show.");
     }
     private void LeaveSession()
     {
@@ -202,7 +204,7 @@ public sealed partial class MainWindow
             ImGui.EndTable();
         }
         if (changed) link.SetPermissions(new Permissions { Gear = gear, Dyes = dyes, Mods = mods, Body = body });
-        ImGui.TextColored(Grey, "Everything is temporary: \"Revert all changes\" always takes you back.");
+        Wrapped(Grey, "Everything is temporary: \"Revert all changes\" always takes you back.");
     }
 
     /// <summary>Un permiso: su nombre y el interruptor Off/On. Devuelve true si cambió.</summary>

@@ -26,6 +26,10 @@ public class UiTextTests
     }
 
     [Fact]
+    public void Message_not_shown_yet_stays_fully_visible() =>
+        Assert.Equal(1f, UiText.MessageAlpha(null, new DateTime(2026, 1, 1)));
+
+    [Fact]
     public void Allows_lists_permissions_in_order()
     {
         Assert.Equal("gear, mods", UiText.Allows(new Permissions { Gear = true, Dyes = false, Mods = true, Body = false }));

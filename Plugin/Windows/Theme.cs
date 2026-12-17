@@ -80,6 +80,19 @@ public static class Theme
         return open;
     }
 
+    /// <summary>Encabezado fijo (no se pliega) con la misma franja: para lo que debe estar siempre a mano.</summary>
+    public static void Heading(string title)
+    {
+        ImGui.Spacing();
+        var start = ImGui.GetCursorScreenPos();
+        ImGui.Dummy(new Vector2(6, 0));
+        ImGui.SameLine();
+        ImGui.TextColored(Lilac, title.ToUpperInvariant());
+        var max = ImGui.GetItemRectMax();
+        ImGui.GetWindowDrawList().AddRectFilled(start, new Vector2(start.X + 3, max.Y), ImGui.GetColorU32(Violet));
+        ImGui.Separator();
+    }
+
     /// <summary>Etiqueta en mayúsculas y color suave (encabezados pequeños, como en Character Select+).</summary>
     public static void Label(string text) => ImGui.TextColored(TextSoft, text.ToUpperInvariant());
 

@@ -18,10 +18,11 @@ public static class UiText
             : (false, $"Missing: {string.Join(", ", missing)}");
     }
 
-    /// <summary>Opacidad del último mensaje: 1 al principio, 0 cuando ya se fue.</summary>
-    public static float MessageAlpha(DateTime shown, DateTime now)
+    /// <summary>Opacidad del último mensaje: 1 al principio, 0 cuando ya se fue. Sin "shown" aún no se ha visto: 1.</summary>
+    public static float MessageAlpha(DateTime? shown, DateTime now)
     {
-        var seconds = (now - shown).TotalSeconds;
+        if (shown is not { } start) return 1f;
+        var seconds = (now - start).TotalSeconds;
         if (seconds <= FullSeconds) return 1f;
         if (seconds >= GoneSeconds) return 0f;
         return (float)(1 - (seconds - FullSeconds) / (GoneSeconds - FullSeconds));

@@ -1,6 +1,7 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
+using Dalamud.Interface.Utility;
 using DressUpWFriends.Plugin.Dressing;
 using DressUpWFriends.Plugin.Network;
 
@@ -14,7 +15,7 @@ public sealed partial class MainWindow
 {
     private enum Page { DressUp, Partner }
 
-    private const float SidebarWidth = 185;
+    private static float SidebarWidth => 190 * ImGuiHelpers.GlobalScale;
     private Page page = Page.DressUp;
     private bool statusShownThisOpen;   // el detalle de plugins se abre solo una vez por apertura si falta algo
 
@@ -46,6 +47,14 @@ public sealed partial class MainWindow
             ImGui.EndPopup();
         }
         ImGui.Spacing();
+    }
+
+    /// <summary>Texto de color que se ajusta al ancho (para que nada se corte a 640 px).</summary>
+    private static void Wrapped(Vector4 color, string text)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Text, color);
+        ImGui.TextWrapped(text);
+        ImGui.PopStyleColor();
     }
 
     private static float ChipWidth(string text) =>
@@ -81,7 +90,6 @@ public sealed partial class MainWindow
                 if (ImGui.IsItemHovered())
                     ImGui.SetTooltip($"Your partner allows you to change: {UiText.Allows(link.PartnerAllows)}.");
             }
-            Theme.Label("Slots");
             DrawSlotList();
         }
         ImGui.EndChild();
@@ -109,7 +117,8 @@ public sealed partial class MainWindow
     /// <summary>Una fila de la barra lateral: icono, nombre y (opcional) un detalle en gris recortado.</summary>
     private static bool SidebarRow(string id, FontAwesomeIcon icon, string label, string? detail, bool selected)
     {
-        const float LabelX = 24, DetailX = 92;
+        var labelX = 24 * ImGuiHelpers.GlobalScale;
+        var detailX = labelX + SlotNameWidth() + ImGui.GetStyle().ItemSpacing.X * 2;
         var start = ImGui.GetCursorPos();
         var clicked = ImGui.Selectable($"###{id}", selected);
         var end = ImGui.GetCursorPos();
@@ -118,16 +127,30 @@ public sealed partial class MainWindow
         ImGui.PushFont(UiBuilder.IconFont);
         ImGui.TextColored(selected ? Theme.Violet : Theme.TextSoft, icon.ToIconString());
         ImGui.PopFont();
-        ImGui.SetCursorPos(start with { X = start.X + LabelX });
+        ImGui.SetCursorPos(start with { X = start.X + labelX });
         ImGui.TextColored(Theme.Text, label);
         if (detail is not null)
         {
-            ImGui.SetCursorPos(start with { X = start.X + DetailX });
-            var room = ImGui.GetContentRegionMax().X - (start.X + DetailX);
+            ImGui.SetCursorPos(start with { X = start.X + detailX });
+            var room = ImGui.GetContentRegionMax().X - (start.X + detailX);
             ImGui.TextColored(Theme.TextSoft, Fit(detail, room));
         }
         ImGui.SetCursorPos(end);
         return clicked;
+    }
+
+    private static float slotNameWidth;
+    private static float slotNameFont;
+
+    /// <summary>Ancho del nombre de espacio más largo ("Right ring"), recalculado solo si cambia la fuente.</summary>
+    private static float SlotNameWidth()
+    {
+        if (slotNameFont != ImGui.GetFontSize())
+        {
+            slotNameFont = ImGui.GetFontSize();
+            slotNameWidth = EquipSlots.DisplayOrder.Max(s => ImGui.CalcTextSize(s.DisplayName()).X);
+        }
+        return slotNameWidth;
     }
 
     /// <summary>Recorta un texto con "..." para que quepa en el ancho dado.</summary>
