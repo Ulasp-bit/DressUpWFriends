@@ -30,6 +30,31 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
 
     public IReadOnlyCollection<(ModRef Mod, IReadOnlyDictionary<string, IReadOnlyList<string>>? Options)> OwnMods => ownMods.Values;
 
+    /// <summary>
+    /// Prioridad de cada mod que activamos. Empiezan todos igual; cuando el jugador elige cuál se ve en un
+    /// choque, ese sube por encima de los demás.
+    /// </summary>
+    private readonly Dictionary<string, int> priorities = [];
+
+    public int ModPriority(string modDirectory) =>
+        priorities.TryGetValue(modDirectory, out var p) ? p : PenumbraIpc.TemporaryPriority;
+
+    public IReadOnlyList<WornMod> WornMods =>
+        ownMods.Values.Select(m => new WornMod(m.Mod, m.Options, ModPriority(m.Mod.Directory))).ToList();
+
+    /// <summary>En un choque entre mods puestos, que este se vea: sube su prioridad por encima de los demás.</summary>
+    public ActionResult PreferMod(int objectIndex, ModRef mod)
+    {
+        if (!ownMods.TryGetValue(mod.Directory, out var worn))
+            return new ActionResult($"\"{mod.Name}\" isn't on right now.", true);
+        var top = ownMods.Keys.Where(d => d != mod.Directory).Select(ModPriority).DefaultIfEmpty(PenumbraIpc.TemporaryPriority).Max();
+        if (ModPriority(mod.Directory) > top) return new ActionResult($"\"{worn.Mod.Name}\" already shows.", false);
+        priorities[mod.Directory] = top + 1;
+        if (EnableMod(objectIndex, worn.Mod, worn.Options) is { } error) return error;
+        penumbra.Redraw(objectIndex);
+        return new ActionResult($"\"{worn.Mod.Name}\" shows now.", false);
+    }
+
     /// <summary>Filas de tinte avanzado que cambiamos (al revertir, se devuelven al valor del juego).</summary>
     private readonly HashSet<MaterialRow> touchedRows = [];
 
@@ -292,7 +317,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
 
     private ActionResult? EnableMod(int objectIndex, ModRef mod, IReadOnlyDictionary<string, IReadOnlyList<string>>? options)
     {
-        var (ec, collection) = penumbra.EnableTemporarily(objectIndex, mod.Directory, options);
+        var (ec, collection) = penumbra.EnableTemporarily(objectIndex, mod.Directory, options, ModPriority(mod.Directory));
         if (ec is not (PenumbraApiEc.Success or PenumbraApiEc.NothingChanged))
             return new ActionResult(PenumbraIpc.Describe(ec), true);
         modCollections.Add(collection);
@@ -320,6 +345,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         modCollections.Clear();
         activeMods.Clear();
         ownMods.Clear();
+        priorities.Clear();
         return true;
     }
 }

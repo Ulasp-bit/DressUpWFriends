@@ -24,12 +24,39 @@ public sealed class RemoteDresser(PartnerLink link, CustomizePlusIpc customizePl
     public ActionResult Dye(int objectIndex, EquipSlot slot, ulong itemId, byte dye1, byte dye2) =>
         link.SendOp(new DressOp(slot, itemId, dye1, dye2, DyeOnly: true));
 
-    public ActionResult DressWithMod(int objectIndex, EquipSlot slot, ModRef mod, ulong itemId, byte dye1, byte dye2, ModOptionSelection? options = null) =>
-        link.SendMod(new ModOp(slot, mod.Directory, mod.Name, itemId, dye1, dye2, options?.ToSettings(), OptionsOnly: false));
+    public ActionResult DressWithMod(int objectIndex, EquipSlot slot, ModRef mod, ulong itemId, byte dye1, byte dye2, ModOptionSelection? options = null)
+    {
+        var settings = options?.ToSettings();
+        Remember(mod, settings);
+        return link.SendMod(new ModOp(slot, mod.Directory, mod.Name, itemId, dye1, dye2, settings, OptionsOnly: false));
+    }
 
     // Para cambiar solo las opciones no importan el espacio ni la prenda.
-    public ActionResult ChangeModOptions(int objectIndex, ModRef mod, ModOptionSelection options) =>
-        link.SendMod(new ModOp(EquipSlot.Body, mod.Directory, mod.Name, 0, 0, 0, options.ToSettings(), OptionsOnly: true));
+    public ActionResult ChangeModOptions(int objectIndex, ModRef mod, ModOptionSelection options)
+    {
+        var settings = options.ToSettings();
+        Remember(mod, settings);
+        return link.SendMod(new ModOp(EquipSlot.Body, mod.Directory, mod.Name, 0, 0, 0, settings, OptionsOnly: true));
+    }
+
+    // Los mods que le pusiste (tus mods: aquí tienes sus archivos para ver si chocan) y su prioridad allá.
+    private readonly Dictionary<string, (ModRef Mod, IReadOnlyDictionary<string, IReadOnlyList<string>>? Options)> sent = [];
+    private readonly Dictionary<string, int> priorities = [];
+
+    private void Remember(ModRef mod, IReadOnlyDictionary<string, IReadOnlyList<string>>? options) =>
+        sent[mod.Directory] = (mod, options ?? (sent.TryGetValue(mod.Directory, out var old) ? old.Options : null));
+
+    private int Priority(string directory) => priorities.TryGetValue(directory, out var p) ? p : PenumbraIpc.TemporaryPriority;
+
+    public IReadOnlyList<WornMod> WornMods =>
+        sent.Values.Where(m => IsModActive(m.Mod.Directory)).Select(m => new WornMod(m.Mod, m.Options, Priority(m.Mod.Directory))).ToList();
+
+    public ActionResult PreferMod(int objectIndex, ModRef mod)
+    {
+        var top = sent.Keys.Where(d => d != mod.Directory).Select(Priority).DefaultIfEmpty(PenumbraIpc.TemporaryPriority).Max();
+        priorities[mod.Directory] = Math.Max(Priority(mod.Directory), top + 1);
+        return link.SendOp(new PreferModOp(mod.Directory, mod.Name));
+    }
 
     public ActionResult SetAdvancedDyes(int objectIndex, IReadOnlyDictionary<MaterialRow, RowValues> rows, bool legacy) =>
         link.SendOp(new AdvancedDyesOp(rows, legacy));
@@ -40,6 +67,8 @@ public sealed class RemoteDresser(PartnerLink link, CustomizePlusIpc customizePl
     public ActionResult RevertAll(int objectIndex)
     {
         ForgetBody();
+        sent.Clear();
+        priorities.Clear();
         return link.SendOp(new RevertOp());
     }
 

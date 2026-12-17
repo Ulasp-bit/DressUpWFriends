@@ -9,6 +9,7 @@ public static class PartnerOps
     public const string Dye = "dye";                     // cambiar los tintes de la prenda que ya lleva
     public const string DressWithMod = "dressWithMod";   // prenda + mod de Penumbra
     public const string ModOptions = "modOptions";
+    public const string PreferMod = "preferMod";         // en un choque entre mods, cuál se ve
     public const string SetAdvancedDyes = "setAdvancedDyes";
     public const string ResetAdvancedDyes = "resetAdvancedDyes";
     public const string SetBody = "setBody";             // perfil de C+ completo (ya armado por la pareja)
@@ -34,7 +35,7 @@ public sealed record Permissions
     {
         PartnerOps.Dress => Gear,
         PartnerOps.Dye or PartnerOps.SetAdvancedDyes or PartnerOps.ResetAdvancedDyes => Dyes,
-        PartnerOps.DressWithMod or PartnerOps.ModOptions => Mods,
+        PartnerOps.DressWithMod or PartnerOps.ModOptions or PartnerOps.PreferMod => Mods,
         PartnerOps.SetBody or PartnerOps.ResetBody => Body,
         PartnerOps.RevertAll => true,
         _ => false,

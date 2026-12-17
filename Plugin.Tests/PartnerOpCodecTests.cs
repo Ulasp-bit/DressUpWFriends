@@ -86,4 +86,16 @@ public class PartnerOpCodecTests
             new JObject { ["key"] = "01010103", ["d"] = new JArray(1, 1, 1), ["s"] = new JArray(1, 1, 1), ["e"] = new JArray(0, 0, 0) }));
         Assert.Null(PartnerOpCodec.Decode(new JObject { ["op"] = "setAdvancedDyes", ["legacy"] = false, ["rows"] = rows }));
     }
+
+    [Fact]
+    public void Prefer_mod_round_trips_and_needs_the_mods_permission()
+    {
+        var json = PartnerOpCodec.Encode(new PreferModOp("Dress Dir", "Dress"));
+        var op = Assert.IsType<PreferModOp>(PartnerOpCodec.Decode(json));
+        Assert.Equal(("Dress Dir", "Dress"), (op.Directory, op.Name));
+
+        Assert.True(new Permissions { Gear = false, Dyes = false, Mods = true, Body = false }.Allows(PartnerOps.PreferMod));
+        Assert.False(new Permissions { Gear = true, Dyes = true, Mods = false, Body = true }.Allows(PartnerOps.PreferMod));
+        Assert.Null(PartnerOpCodec.Decode(new JObject { ["op"] = "preferMod", ["name"] = "x" }));
+    }
 }

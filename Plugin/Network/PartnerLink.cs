@@ -373,6 +373,8 @@ public sealed class PartnerLink : IDisposable
             // Ya instalado: se usa tu copia (puede tener otro nombre de carpeta, p. ej. "(from partner)").
             if (installedFromPartner.TryGetValue(mod.Directory, out var mine)) op = mod with { Directory = mine };
         }
+        if (op is PreferModOp prefer && installedFromPartner.TryGetValue(prefer.Directory, out var mineToo))
+            op = prefer with { Directory = mineToo };
 
         var result = op switch
         {
@@ -384,6 +386,7 @@ public sealed class PartnerLink : IDisposable
             BodyOp { ProfileJson: { } json } => dresser.SetBodyFromPartner(index, json),
             BodyOp => dresser.ResetBody(),
             RevertOp => dresser.RevertAll(index),
+            PreferModOp p => dresser.PreferMod(index, new ModRef(p.Directory, p.Name)),
             _ => new ActionResult("Unknown change.", true),
         };
         Done(result, op switch
@@ -396,6 +399,7 @@ public sealed class PartnerLink : IDisposable
             BodyOp { ProfileJson: not null } => "Updated your partner's body.",
             BodyOp => "Your partner is back to their own body.",
             RevertOp => "Your partner is back to how they were.",
+            PreferModOp p => $"\"{p.Name}\" shows on your partner now.",
             _ => result.Message,
         });
         nextLook = DateTime.MinValue; // que vea el cambio cuanto antes
@@ -442,7 +446,8 @@ public sealed class PartnerLink : IDisposable
         {
             ["glamour"] = glamour,
             ["body"] = body,
-            ["mods"] = new JArray(dresser.ActiveMods),
+            // Con los nombres de carpeta de tu pareja (tu copia puede llamarse "X (from partner)").
+            ["mods"] = new JArray(dresser.ActiveMods.Select(d => installedFromPartner.FirstOrDefault(m => m.Value == d).Key ?? d)),
             ["packs"] = new JArray(MyPacks().Select(p => p.ToJson())),
             ["changes"] = dresser.HasChanges,
         };

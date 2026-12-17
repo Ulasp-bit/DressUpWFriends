@@ -38,15 +38,15 @@ public sealed class LookSaver(GlamourerIpc glamourer, PenumbraIpc penumbra, Dres
     }
 
     /// <summary>Los mods que llevas puestos con el plugin, con las opciones con que los llevas.</summary>
-    private List<(string Directory, string Name, IReadOnlyDictionary<string, IReadOnlyList<string>> Options)> WornMods(int objectIndex)
+    private List<(string Directory, string Name, IReadOnlyDictionary<string, IReadOnlyList<string>> Options, int Priority)> WornMods(int objectIndex)
     {
-        var result = new List<(string, string, IReadOnlyDictionary<string, IReadOnlyList<string>>)>();
+        var result = new List<(string, string, IReadOnlyDictionary<string, IReadOnlyList<string>>, int)>();
         foreach (var (mod, options) in dresser.OwnMods)
         {
             IReadOnlyDictionary<string, IReadOnlyList<string>> chosen;
             try { chosen = options ?? penumbra.GetOptions(objectIndex, mod.Directory)?.ToSettings() ?? new Dictionary<string, IReadOnlyList<string>>(); }
             catch (Exception) { chosen = new Dictionary<string, IReadOnlyList<string>>(); }
-            result.Add((mod.Directory, mod.Name, chosen));
+            result.Add((mod.Directory, mod.Name, chosen, dresser.ModPriority(mod.Directory)));
         }
         return result;
     }

@@ -44,12 +44,13 @@ public class LookDesignTests
     [Fact]
     public void Mods_are_saved_with_their_options()
     {
-        var design = LookDesign.Build(State(), "x", [("Dress Dir", "Dress", Options)]);
+        var design = LookDesign.Build(State(), "x", [("Dress Dir", "Dress", Options, 1_000_002)]);
 
         var mod = (JObject)((JArray)design["Mods"]!).Single();
         Assert.Equal("Dress", (string?)mod["Name"]);
         Assert.Equal("Dress Dir", (string?)mod["Directory"]);
         Assert.True((bool)mod["Enabled"]!);
+        Assert.Equal(1_000_002, (int)mod["Priority"]!);
         Assert.Equal(["Red"], mod["Settings"]!["Color"]!.Values<string>());
         Assert.Equal(["Bow", "Gloves"], mod["Settings"]!["Extras"]!.Values<string>());
     }
@@ -58,7 +59,7 @@ public class LookDesignTests
     public void Does_not_change_the_state_it_was_given()
     {
         var state = State();
-        LookDesign.Build(state, "x", [("d", "n", Options)]);
+        LookDesign.Build(state, "x", [("d", "n", Options, 1)]);
 
         Assert.True((bool)state["Customize"]!["Race"]!["Apply"]!);
         Assert.Null(state["Mods"]);

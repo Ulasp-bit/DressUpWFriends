@@ -7,12 +7,12 @@ namespace DressUpWFriends.Plugin.Dressing;
 /// Penumbra con sus opciones (al ponerte el diseño, Glamourer los activa solo).
 ///
 /// Parte del estado que da Glamourer y lo convierte al formato de diseño (versión 2, que guarda los mods
-/// como {"Name", "Directory", "Enabled", "Settings": {grupo: [opciones]}}). La cara y el cuerpo quedan sin
+/// como {"Name", "Directory", "Enabled", "Priority", "Settings": {grupo: [opciones]}}). La cara y el cuerpo quedan sin
 /// aplicar: el diseño es el outfit, y así sirve para cualquiera de tus personajes.
 /// </summary>
 public static class LookDesign
 {
-    public static JObject Build(JObject state, string name, IEnumerable<(string Directory, string Name, IReadOnlyDictionary<string, IReadOnlyList<string>> Options)> mods)
+    public static JObject Build(JObject state, string name, IEnumerable<(string Directory, string Name, IReadOnlyDictionary<string, IReadOnlyList<string>> Options, int Priority)> mods)
     {
         var design = (JObject)state.DeepClone();
         design["FileVersion"] = 2;
@@ -30,6 +30,7 @@ public static class LookDesign
             ["Name"] = m.Name,
             ["Directory"] = m.Directory,
             ["Enabled"] = true,
+            ["Priority"] = m.Priority, // quién gana si dos mods chocan
             ["Settings"] = new JObject(m.Options.Select(g => new JProperty(g.Key, new JArray(g.Value)))),
         }));
         return design;

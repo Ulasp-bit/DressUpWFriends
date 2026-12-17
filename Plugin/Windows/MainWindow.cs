@@ -7,6 +7,7 @@ using DressUpWFriends.Plugin.Dressing;
 using DressUpWFriends.Plugin.Network;
 using DressUpWFriends.Plugin.Interop;
 using DressUpWFriends.Plugin.Ipc;
+using DressUpWFriends.Plugin.Mods;
 using Glamourer.Api.Enums;
 
 namespace DressUpWFriends.Plugin.Windows;
@@ -20,6 +21,7 @@ public sealed class MainWindow : Window
     private static readonly Vector4 Green = new(0.4f, 0.9f, 0.4f, 1f);
     private static readonly Vector4 Red = new(1f, 0.45f, 0.45f, 1f);
     private static readonly Vector4 Grey = new(0.6f, 0.6f, 0.6f, 1f);
+    private static readonly Vector4 Yellow = new(1f, 0.85f, 0.35f, 1f);
 
     private readonly Func<IReadOnlyList<IpcStatus>> checkAll;
     private readonly GlamourerIpc glamourer;
@@ -236,7 +238,8 @@ public sealed class MainWindow : Window
             return;
         }
 
-        var footer = ImGui.GetFrameHeightWithSpacing();
+        var conflicts = ModConflictsNow(index);
+        var footer = ImGui.GetFrameHeightWithSpacing() * (1 + conflicts.Count);
         if (ImGui.BeginChild("##slots", new Vector2(250, -footer), true))
         {
             // Una línea por espacio: nombre del espacio y, en gris, lo que lleva puesto.
@@ -269,6 +272,7 @@ public sealed class MainWindow : Window
         }
         ImGui.EndChild();
 
+        DrawConflicts(index, conflicts);
         ImGui.BeginDisabled(!dresser.HasChanges);
         if (ImGui.Button("Revert all changes"))
             Report(dresser.RevertAll(index));
@@ -1475,6 +1479,82 @@ public sealed class MainWindow : Window
         if (saveMode == SaveMode.Leaving) link.Leave();
         if (saveMode == SaveMode.PartnerLeft) link.DiscardPartnerMods();
     }
+
+    // ---------------------------------------------------------------- Choques entre mods
+
+    // Archivos que cambia cada mod con sus opciones (se leen en segundo plano y se guardan por mod+opciones).
+    private readonly Dictionary<string, Task<IReadOnlySet<string>>> modPaths = [];
+    private string? conflictKey;
+    private IReadOnlyList<ModConflict> conflictsShown = [];
+
+    /// <summary>Los choques entre los mods puestos (vacío mientras se calculan).</summary>
+    private IReadOnlyList<ModConflict> ModConflictsNow(int index)
+    {
+        IReadOnlyList<WornMod> worn;
+        try { worn = dresser.WornMods; }
+        catch (Exception) { return []; }
+        if (worn.Count < 2) return conflictsShown = [];
+
+        // Las opciones "null" son las que tienes tú en Penumbra (también al vestir a tu pareja: son tus mods).
+        var key = string.Join("|", worn.Select(w => $"{w.Mod.Directory}:{w.Priority}:{OptionsKey(w.Options)}"));
+        if (key != conflictKey)
+        {
+            conflictKey = key;
+            conflictsShown = [];
+            string modRoot;
+            try { modRoot = penumbra.ModRoot(); }
+            catch (Exception) { return []; }
+            var own = localPlayerIndex() ?? index;
+            foreach (var w in worn)
+            {
+                var pathsKey = $"{w.Mod.Directory}:{OptionsKey(w.Options)}";
+                if (modPaths.ContainsKey(pathsKey)) continue;
+                IReadOnlyDictionary<string, IReadOnlyList<string>> options;
+                try { options = w.Options ?? penumbra.GetOptions(own, w.Mod.Directory)?.ToSettings() ?? new Dictionary<string, IReadOnlyList<string>>(); }
+                catch (Exception) { options = new Dictionary<string, IReadOnlyList<string>>(); }
+                var directory = w.Mod.Directory;
+                modPaths[pathsKey] = Task.Run(() => ModConflicts.ChangedPaths(modRoot, directory, options));
+            }
+            pendingConflicts = worn;
+        }
+        if (pendingConflicts is { } pending)
+        {
+            var tasks = pending.Select(w => modPaths[$"{w.Mod.Directory}:{OptionsKey(w.Options)}"]).ToList();
+            if (tasks.All(t => t.IsCompleted))
+            {
+                pendingConflicts = null;
+                conflictsShown = ModConflicts.Find(pending.Zip(tasks, (w, t) =>
+                    new WornModFiles(w.Mod, w.Priority, t.IsCompletedSuccessfully ? t.Result : new HashSet<string>())).ToList());
+            }
+        }
+        return conflictsShown;
+    }
+
+    private IReadOnlyList<WornMod>? pendingConflicts;
+
+    private static string OptionsKey(IReadOnlyDictionary<string, IReadOnlyList<string>>? options) =>
+        options is null ? "own" : string.Join(";", options.OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key}={string.Join(",", g.Value)}"));
+
+    /// <summary>Un aviso por choque, con un botón por mod para elegir cuál se ve.</summary>
+    private void DrawConflicts(int index, IReadOnlyList<ModConflict> conflicts)
+    {
+        foreach (var (conflict, i) in conflicts.Select((c, i) => (c, i)))
+        {
+            var shows = conflict.Winner is { } w ? $"\"{Short(w.Name)}\" shows." : "Only one of them shows.";
+            ImGui.TextColored(Yellow, $"\"{Short(conflict.First.Name)}\" and \"{Short(conflict.Second.Name)}\" both change {string.Join(", ", conflict.Parts)}. {shows}");
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Both mods replace the same game files, so only one can show there.\nChoose which one; it goes above the other in Penumbra.");
+            foreach (var mod in new[] { conflict.First, conflict.Second })
+            {
+                ImGui.SameLine();
+                ImGui.BeginDisabled(conflict.Winner == mod);
+                if (ImGui.SmallButton($"Use {Short(mod.Name)}###prefer{i}{mod.Directory}")) Report(dresser.PreferMod(index, mod));
+                ImGui.EndDisabled();
+            }
+        }
+    }
+
+    private static string Short(string name) => name.Length <= 28 ? name : name[..25] + "...";
 
     private void DrawMyPermissions()
     {

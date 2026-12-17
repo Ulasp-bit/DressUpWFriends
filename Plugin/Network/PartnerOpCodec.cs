@@ -28,6 +28,9 @@ public sealed record BodyOp(string? ProfileJson) : PartnerOp;
 
 public sealed record RevertOp : PartnerOp;
 
+/// <summary>En un choque entre dos mods puestos, que este se vea.</summary>
+public sealed record PreferModOp(string Directory, string Name) : PartnerOp;
+
 /// <summary>
 /// Convierte órdenes a JSON (en el plugin de quien viste) y de vuelta (en el de quien es vestido).
 /// Lo que llega viene de otra persona: se valida todo y cualquier cosa rara hace que la orden se descarte.
@@ -51,6 +54,7 @@ public static class PartnerOpCodec
         BodyOp { ProfileJson: null } => PartnerOps.ResetBody,
         BodyOp => PartnerOps.SetBody,
         RevertOp => PartnerOps.RevertAll,
+        PreferModOp => PartnerOps.PreferMod,
         _ => throw new ArgumentOutOfRangeException(nameof(op)),
     };
 
@@ -83,6 +87,10 @@ public static class PartnerOpCodec
             case ResetDyesOp r:
                 json["rows"] = new JArray(r.Rows.Select(x => x.KeyHex));
                 break;
+            case PreferModOp p:
+                json["dir"] = p.Directory;
+                json["name"] = p.Name;
+                break;
             case BodyOp b when b.ProfileJson is not null:
                 json["profile"] = b.ProfileJson;
                 break;
@@ -106,6 +114,7 @@ public static class PartnerOpCodec
                 PartnerOps.SetBody => Str(json["profile"], MaxProfileChars) is { Length: > 0 } p ? new BodyOp(p) : null,
                 PartnerOps.ResetBody => new BodyOp(null),
                 PartnerOps.RevertAll => new RevertOp(),
+                PartnerOps.PreferMod => Str(json["dir"]) is { Length: > 0 } dir && Str(json["name"]) is { } name ? new PreferModOp(dir, name) : null,
                 _ => null,
             };
         }

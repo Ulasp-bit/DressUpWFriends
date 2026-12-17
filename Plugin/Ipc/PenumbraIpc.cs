@@ -128,7 +128,7 @@ public sealed class PenumbraIpc(IDalamudPluginInterface pi)
     /// jugador ya tenga elegidas para ese mod. Devuelve la colección, para poder quitarlo después.
     /// </summary>
     public (PenumbraApiEc Result, Guid Collection) EnableTemporarily(int objectIndex, string modDirectory,
-        IReadOnlyDictionary<string, IReadOnlyList<string>>? options = null)
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? options = null, int priority = Priority)
     {
         var (valid, _, collection) = getCollectionForObject.Invoke(objectIndex);
         if (!valid) return (PenumbraApiEc.InvalidArgument, Guid.Empty);
@@ -141,7 +141,7 @@ public sealed class PenumbraIpc(IDalamudPluginInterface pi)
         }
 
         var result = setTemporaryModSettings.Invoke(objectIndex, modDirectory, inherit: false, enabled: true,
-            Priority, options, Source, Key);
+            priority, options, Source, Key);
         return (result, collection.Id);
     }
 
