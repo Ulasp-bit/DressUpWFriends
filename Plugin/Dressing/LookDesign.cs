@@ -18,6 +18,10 @@ public static class LookDesign
         design["FileVersion"] = 2;
         design["Identifier"] = Guid.NewGuid(); // Glamourer pide uno; al crearlo le da otro nuevo
         design["Name"] = name;
+        // Glamourer exige Identifier, Name y CreationDate (sin la fecha rechaza el diseño).
+        var now = DateTimeOffset.UtcNow;
+        design["CreationDate"] = now;
+        design["LastEdit"] = now;
 
         foreach (var section in new[] { "Customize", "Parameters" })
             if (design[section] is JObject values)

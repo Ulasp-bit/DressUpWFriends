@@ -100,6 +100,7 @@ public sealed class MainWindow : Window
     private bool openSave;
     private string saveName = "";
     private bool saveMods = true;
+    private string? saveError;
     private long transferPeak;
 
     public MainWindow(
@@ -151,7 +152,7 @@ public sealed class MainWindow : Window
 
     public override void Draw()
     {
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var watch = frameWatch = System.Diagnostics.Stopwatch.StartNew();
         lastAction = null;
         try { DrawWindow(watch); }
         finally
@@ -165,6 +166,18 @@ public sealed class MainWindow : Window
     }
 
     private readonly List<(string Name, long Ms)> frameParts = [];
+    private System.Diagnostics.Stopwatch frameWatch = new();
+
+    /// <summary>Partes dentro de una pestaña (para saber qué tardó).</summary>
+    private T Timed<T>(string name, Func<T> work)
+    {
+        var start = frameWatch.ElapsedMilliseconds;
+        var result = work();
+        frameParts.Add((name, frameWatch.ElapsedMilliseconds - start));
+        return result;
+    }
+
+    private void Timed(string name, Action work) => Timed(name, () => { work(); return 0; });
 
     private void Timed(string name, System.Diagnostics.Stopwatch watch, Action draw)
     {
@@ -238,7 +251,7 @@ public sealed class MainWindow : Window
             return;
         }
 
-        var conflicts = ModConflictsNow(index);
+        var conflicts = Timed("conflicts", () => ModConflictsNow(index));
         var footer = ImGui.GetFrameHeightWithSpacing() * (1 + conflicts.Count);
         if (ImGui.BeginChild("##slots", new Vector2(250, -footer), true))
         {
@@ -267,8 +280,8 @@ public sealed class MainWindow : Window
         ImGui.SameLine();
         if (ImGui.BeginChild("##editor", new Vector2(0, -footer), true))
         {
-            if (bodySelected) DrawBodyEditor(index);
-            else DrawSlotEditor(data, index);
+            if (bodySelected) Timed("body editor", () => DrawBodyEditor(index));
+            else Timed("slot editor", () => DrawSlotEditor(data, index));
         }
         ImGui.EndChild();
 
@@ -1404,6 +1417,7 @@ public sealed class MainWindow : Window
         saveMode = mode;
         saveName = LookSaver.DefaultName();
         saveMods = true;
+        saveError = null;
         openSave = true;
     }
 
@@ -1451,14 +1465,17 @@ public sealed class MainWindow : Window
             {
                 var result = saver.Save(me, saveName, saveMods);
                 Report(result);
+                saveError = result.IsError ? result.Message : null;
                 if (!result.IsError)
                 {
                     FinishSave();
                     ImGui.CloseCurrentPopup();
                 }
             }
-            else Report(new ActionResult("Log in to a character first.", true));
+            else saveError = "Log in to a character first.";
         }
+        // El error se muestra aquí: detrás del cuadro no se ve.
+        if (saveError is not null) ImGui.TextColored(Red, saveError);
         ImGui.SameLine();
         if (saveMode != SaveMode.Normal && ImGui.Button(saveMode == SaveMode.Leaving ? "Leave without saving" : "Don't save"))
         {

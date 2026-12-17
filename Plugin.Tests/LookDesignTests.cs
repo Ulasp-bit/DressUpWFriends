@@ -26,6 +26,8 @@ public class LookDesignTests
         Assert.Equal(2, (int)design["FileVersion"]!);
         Assert.Equal("My look", (string?)design["Name"]);
         Assert.True(Guid.TryParse((string?)design["Identifier"], out var id) && id != Guid.Empty);
+        // Los tres campos que Glamourer exige para aceptar el diseño.
+        Assert.Equal(JTokenType.Date, design["CreationDate"]!.Type);
         Assert.Equal(42, (int)design["Equipment"]!["Body"]!["ItemId"]!);
         Assert.True((bool)design["Equipment"]!["Body"]!["Apply"]!);
         Assert.NotNull(design["Materials"]!["0000"]);
