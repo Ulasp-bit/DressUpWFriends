@@ -43,6 +43,24 @@ public static class EquipSlots
         _ => slot.ToString(),
     };
 
+    // La "prenda" vacía de Glamourer para ese espacio (uint.MaxValue - 128 - índice del espacio en su
+    // enum; los dos anillos comparten el del derecho). Las armas no pueden quedar vacías: null.
+    public static ulong? NothingId(this EquipSlot slot) => slot switch
+    {
+        EquipSlot.Head => uint.MaxValue - 128u - 3,
+        EquipSlot.Body => uint.MaxValue - 128u - 4,
+        EquipSlot.Hands => uint.MaxValue - 128u - 5,
+        EquipSlot.Legs => uint.MaxValue - 128u - 7,
+        EquipSlot.Feet => uint.MaxValue - 128u - 8,
+        EquipSlot.Ears => uint.MaxValue - 128u - 9,
+        EquipSlot.Neck => uint.MaxValue - 128u - 10,
+        EquipSlot.Wrists => uint.MaxValue - 128u - 11,
+        EquipSlot.RightRing or EquipSlot.LeftRing => uint.MaxValue - 128u - 12,
+        _ => null,
+    };
+
+    public static bool IsNothing(this EquipSlot slot, ulong itemId) => slot.NothingId() == itemId;
+
     public static ApiEquipSlot ToGlamourer(this EquipSlot slot) => slot switch
     {
         EquipSlot.MainHand => ApiEquipSlot.MainHand,

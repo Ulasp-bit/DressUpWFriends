@@ -36,7 +36,7 @@ public sealed partial class MainWindow
         if (page == Page.Glamour)
         {
             // Glamour: la lista de espacios con iconos a la izquierda y el editor del espacio a la derecha.
-            if (ImGui.BeginChild("##slots", new Vector2(SlotListWidth, -footer), true)) Timed("slots", () => DrawSlotList(data));
+            if (ImGui.BeginChild("##slots", new Vector2(SlotListWidth, -footer), true)) Timed("slots", () => DrawSlotList(data, index));
             ImGui.EndChild();
             ImGui.SameLine();
             if (ImGui.BeginChild("##editor", new Vector2(0, -footer), true)) Timed("slot editor", () => DrawSlotEditor(data, index));
@@ -123,13 +123,27 @@ public sealed partial class MainWindow
         var currentWorn = worn.GetValueOrDefault(selectedSlot);
         var currentItem = data.Items.Get((uint)currentWorn.ItemId);
 
+        // Con mods: Reload y Equip van abajo del todo, fijos; el resto arriba.
+        if (view != EditorView.Mods)
+        {
+            DrawSlotEditorBody(data, index, currentWorn, currentItem);
+            return;
+        }
+        var footer = ImGui.GetFrameHeight() + ImGui.GetStyle().ItemSpacing.Y;
+        if (ImGui.BeginChild("##editorBody", new Vector2(0, -footer), false)) DrawSlotEditorBody(data, index, currentWorn, currentItem);
+        ImGui.EndChild();
+        DrawModFooter(index, currentItem);
+    }
+
+    private void DrawSlotEditorBody(Catalogs data, int index, WornItem currentWorn, CatalogItem? currentItem)
+    {
         ImGui.PushFont(UiBuilder.IconFont);
         ImGui.TextColored(Theme.Violet, SlotIcon(selectedSlot).ToIconString());
         ImGui.PopFont();
         ImGui.SameLine();
         ImGui.TextColored(Theme.Lilac, selectedSlot.DisplayName().ToUpperInvariant());
         ImGui.SameLine();
-        ImGui.TextColored(Grey, currentItem?.Name ?? "-");
+        ImGui.TextColored(Grey, currentItem?.Name ?? "Nothing");
         ImGui.Spacing();
 
         // Secciones plegables, en el mismo orden de siempre: tintes, prenda y, si hay mod, sus opciones.
@@ -183,9 +197,15 @@ public sealed partial class MainWindow
     private void DrawItemPicker(Catalogs data, int index, CatalogItem? currentItem)
     {
         ImGui.SetNextItemWidth(-1);
-        if (!ImGui.BeginCombo("##itemCombo", currentItem?.Name ?? "Choose an item...", ImGuiComboFlags.HeightLarge)) return;
+        var nothing = selectedSlot.NothingId();
+        var wearsNothing = nothing is not null && currentItem is null;
+        if (!ImGui.BeginCombo("##itemCombo", currentItem?.Name ?? (wearsNothing ? "None" : "Choose an item..."), ImGuiComboFlags.HeightLarge)) return;
 
         SearchBox("##itemSearch", $"Search {selectedSlot.DisplayName().ToLowerInvariant()} items...", ref itemSearch);
+        // "None" (quitarse la prenda) siempre arriba; las armas no pueden quedar vacías.
+        if (nothing is { } none && (itemSearch.Length == 0 || "none".Contains(itemSearch.Trim(), StringComparison.OrdinalIgnoreCase))
+            && ImGui.Selectable("None###itemNone", wearsNothing))
+            Report(dresser.Dress(index, selectedSlot, none, 0, 0));
         var results = data.Items.Search(selectedSlot, itemSearch);
         foreach (var item in results)
         {
@@ -202,8 +222,7 @@ public sealed partial class MainWindow
     private void DrawModPicker(int index, CatalogItem? currentItem)
     {
         var catalog = mods();
-        var reloadWidth = ImGui.CalcTextSize("Reload").X + ImGui.GetStyle().FramePadding.X * 2 + ImGui.GetStyle().ItemSpacing.X;
-        ImGui.SetNextItemWidth(-reloadWidth);
+        ImGui.SetNextItemWidth(-1);
         var preview = openMod is { } open ? open.Name + (dresser.IsModActive(open.Directory) ? "  (on)" : "") : "Choose a mod...";
         if (ImGui.BeginCombo("##modCombo", preview, ImGuiComboFlags.HeightLarge))
         {
@@ -229,14 +248,6 @@ public sealed partial class MainWindow
             }
             ImGui.EndCombo();
         }
-        ImGui.SameLine();
-        if (ImGui.Button("Reload"))
-        {
-            modOptions.Clear();
-            reloadMods();
-        }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Read the mod list from Penumbra again (after installing or changing mods).");
-
         if (openMod is { } mod) DrawModDetail(index, mod, currentItem);
     }
 
@@ -250,15 +261,12 @@ public sealed partial class MainWindow
             return;
         }
 
-        // Prenda (si solo hay una, se elige sola) y el botón Equip en la misma línea.
+        // Prenda (si solo hay una, se elige sola). Equip está abajo del todo.
         if (items.All(i => i.Id != openModItem)) openModItem = items[0].Id;
         var chosen = items.First(i => i.Id == openModItem);
         var active = dresser.IsModActive(mod.Directory);
-        var wearingIt = active && currentItem?.Id == openModItem;
-        var equipLabel = wearingIt ? "Apply again" : "Equip";
-        var equipWidth = ImGui.CalcTextSize(equipLabel).X + ImGui.GetStyle().FramePadding.X * 2 + ImGui.GetStyle().ItemSpacing.X;
 
-        ImGui.SetNextItemWidth(-equipWidth);
+        ImGui.SetNextItemWidth(-1);
         ImGui.BeginDisabled(items.Count == 1);
         if (ImGui.BeginCombo("##modItem", chosen.Name))
         {
@@ -268,12 +276,6 @@ public sealed partial class MainWindow
         }
         ImGui.EndDisabled();
 
-        ImGui.SameLine();
-        if (ImGui.Button(equipLabel))
-            Report(dresser.DressWithMod(index, selectedSlot, mod, openModItem, dye1, dye2, modOptions.GetValueOrDefault(mod.Directory)));
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip($"The mod is enabled only temporarily, with priority {PenumbraIpc.TemporaryPriority:N0} so it wins over your other mods.");
-
         // Opciones, siempre a la vista (en su propia sección).
         ImGui.Spacing();
         if (!Theme.Section("Mod options", "secOptions")) return;
@@ -281,6 +283,33 @@ public sealed partial class MainWindow
         if (ImGui.BeginChild("##modOptions", Vector2.Zero, false))
             DrawModOptions(index, mod, applyNow: active);
         ImGui.EndChild();
+    }
+
+    // Pie del editor con mods: Reload a la izquierda y Equip a la derecha, a la misma altura.
+    private void DrawModFooter(int index, CatalogItem? currentItem)
+    {
+        var style = ImGui.GetStyle();
+        if (ImGui.Button("Reload mods"))
+        {
+            modOptions.Clear();
+            reloadMods();
+        }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Read the mod list from Penumbra again (after installing or changing mods).");
+
+        var mod = openMod;
+        var hasItem = mod is not null && (mods()?.Search(selectedSlot, "").FirstOrDefault(m => m.Mod.Directory == mod.Directory)?.Items.Count ?? 0) > 0;
+        var wearingIt = mod is not null && dresser.IsModActive(mod.Directory) && currentItem?.Id == openModItem;
+        var label = wearingIt ? "Apply again" : "Equip";
+        var width = Math.Max(110 * Scale, ImGui.CalcTextSize(label).X + style.FramePadding.X * 2);
+        ImGui.SameLine(ImGui.GetContentRegionMax().X - width);
+        ImGui.BeginDisabled(!hasItem);
+        if (ImGui.Button(label, new Vector2(width, 0)) && mod is not null)
+            Report(dresser.DressWithMod(index, selectedSlot, mod, openModItem, dye1, dye2, modOptions.GetValueOrDefault(mod.Directory)));
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip(hasItem
+                ? $"The mod is enabled only temporarily, with priority {PenumbraIpc.TemporaryPriority:N0} so it wins over your other mods."
+                : "Choose a mod first.");
     }
 
     private void OpenMod(ModRef mod, IReadOnlyList<CatalogItem> items)

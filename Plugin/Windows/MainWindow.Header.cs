@@ -150,24 +150,28 @@ public sealed partial class MainWindow
     private static float SlotIconSize => 44 * Scale;
     private static float SlotListWidth => 300 * Scale;
 
-    private void DrawSlotList(Catalogs data)
+    private void DrawSlotList(Catalogs data, int index)
     {
         foreach (var slot in EquipSlots.DisplayOrder)
         {
             var hasWorn = worn.TryGetValue(slot, out var w);
             var item = hasWorn ? data.Items.Get((uint)w.ItemId) : null;
-            if (SlotRow(slot, item, w, data.Dyes, !bodySelected && selectedSlot == slot)) SelectSlot(slot);
+            if (SlotRow(slot, item, w, data.Dyes, !bodySelected && selectedSlot == slot, out var rightClicked)) SelectSlot(slot);
+            // Clic derecho: quitarse esa prenda (las armas no se pueden quitar).
+            if (rightClicked && item is not null && slot.NothingId() is { } nothing)
+                Report(dresser.Dress(index, slot, nothing, 0, 0));
         }
     }
 
     // Una fila por espacio: el icono de la prenda (el del juego), su nombre y, debajo, el espacio y
     // los tintes. Sin prenda, un cuadro con el icono del espacio.
-    private bool SlotRow(EquipSlot slot, CatalogItem? item, WornItem worn, DyeCatalog dyes, bool selected)
+    private bool SlotRow(EquipSlot slot, CatalogItem? item, WornItem worn, DyeCatalog dyes, bool selected, out bool rightClicked)
     {
         var size = SlotIconSize;
         var start = ImGui.GetCursorPos();
         var clicked = ImGui.Selectable($"###slot{slot}", selected, ImGuiSelectableFlags.None, new Vector2(0, size));
         var hovered = ImGui.IsItemHovered();
+        rightClicked = ImGui.IsItemClicked(ImGuiMouseButton.Right);
         var end = ImGui.GetCursorPos();
 
         ImGui.SetCursorPos(start);
@@ -201,7 +205,8 @@ public sealed partial class MainWindow
         if (hovered && item is not null)
         {
             var dyeNames = new[] { worn.Dye1, worn.Dye2 }.Take(item.DyeCount).Where(d => d != 0).Select(d => dyes.Get(d).Name).ToList();
-            ImGui.SetTooltip(dyeNames.Count == 0 ? item.Name : $"{item.Name}\n{string.Join(", ", dyeNames)}");
+            var text = dyeNames.Count == 0 ? item.Name : $"{item.Name}\n{string.Join(", ", dyeNames)}";
+            ImGui.SetTooltip(slot.NothingId() is null ? text : text + "\nRight-click to take it off.");
         }
         return clicked;
     }
