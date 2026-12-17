@@ -158,6 +158,54 @@ public class ModFileResolverTests
         Assert.Equal(3, result.Meta.Single(m => (string)m["Type"]! == "Eqdp")["Manipulation"]!["Entry"]!.Value<int>());
     }
 
+    // Como "› toggles" de un mod real: la máscara por defecto se cambia (XOR) con cada opción elegida,
+    // y "ribbon" solo cuenta si "shawl" está elegida (condición).
+    private const string ImcMod = """
+        {"FileVersion":4,"Groups":[{"Type":"Imc","Name":"Toggles","DefaultSettings":0,
+          "Identifier":{"ObjectType":"Equipment","PrimaryId":6268,"Variant":1,"EquipSlot":"Body"},
+          "DefaultEntry":{"MaterialId":1,"DecalId":0,"VfxId":0,"MaterialAnimationId":0,"AttributeMask":992,"SoundId":1},
+          "Options":[
+            {"Id":"a","Name":"Shawl","AttributeMask":1},
+            {"Id":"b","Name":"Ribbon","AttributeMask":16,"Condition":{"Type":"Setting","Setting":"a"}},
+            {"Id":"c","Name":"Underskirt","AttributeMask":4}]}]}
+        """;
+
+    private static int ImcMask(params string[] picked)
+    {
+        var mod = new Dictionary<string, string> { ["meta.json"] = ImcMod };
+        var meta = ModFileResolver.Resolve(Names(mod), Folder(mod), Opt(("Toggles", picked))).Meta.Single();
+        Assert.Equal("Imc", (string)meta["Type"]!);
+        Assert.Equal(6268, meta["Manipulation"]!["PrimaryId"]!.Value<int>());
+        Assert.Equal(1, meta["Manipulation"]!["Entry"]!["MaterialId"]!.Value<int>());
+        return meta["Manipulation"]!["Entry"]!["AttributeMask"]!.Value<int>();
+    }
+
+    [Fact]
+    public void Imc_group_without_options_uses_the_default_mask() => Assert.Equal(992, ImcMask());
+
+    [Fact]
+    public void Imc_options_flip_their_bits() => Assert.Equal(992 ^ 1 ^ 4, ImcMask("Shawl", "Underskirt"));
+
+    [Fact]
+    public void Imc_option_whose_condition_fails_does_nothing() => Assert.Equal(992, ImcMask("Ribbon"));
+
+    [Fact]
+    public void Imc_option_whose_condition_holds_counts() => Assert.Equal(992 ^ 1 ^ 16, ImcMask("Shawl", "Ribbon"));
+
+    [Fact]
+    public void Conditions_also_apply_to_file_options()
+    {
+        var meta = """
+            {"FileVersion":4,"Groups":[
+              {"Type":"Multi","Name":"Parts","Options":[{"Id":"x","Name":"Base","Files":{"chara/a.tex":"a.tex"}}]},
+              {"Type":"Single","Name":"Extra","Condition":{"Type":"Not","Condition":{"Type":"Setting","Setting":"x"}},
+               "Options":[{"Name":"On","Files":{"chara/b.tex":"b.tex"}}]}]}
+            """;
+        var mod = new Dictionary<string, string> { ["meta.json"] = meta };
+        Assert.Equal(["chara/a.tex"], ModFileResolver.Resolve(Names(mod), Folder(mod), Opt(("Parts", ["Base"]), ("Extra", ["On"]))).Files.Keys);
+        Assert.Equal(["chara/b.tex"], ModFileResolver.Resolve(Names(mod), Folder(mod), Opt(("Parts", []), ("Extra", ["On"]))).Files.Keys);
+    }
+
     [Fact]
     public void Old_format_wins_when_default_mod_json_exists()
     {

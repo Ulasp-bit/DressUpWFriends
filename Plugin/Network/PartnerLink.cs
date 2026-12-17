@@ -56,6 +56,9 @@ public sealed class PartnerLink : IDisposable
     private NearbyPlayer? partner;          // dónde está tu pareja en tu pantalla
     private string? lastSentLook;
     private DateTime nextLook, nextSearch, nextBody;
+
+    /// <summary>Mods recién montados: a los 2 s se revisa en el log qué archivo carga el juego de verdad.</summary>
+    private readonly List<(DateTime Due, string Who, int Index, ModPack Pack, Dictionary<string, string> Redirections)> mountChecks = [];
     private BodyOp? pendingBody;
     private bool mirrorDirty;
     private (int Index, nint Address, string Name)? mirroredOn;
@@ -243,6 +246,7 @@ public sealed class PartnerLink : IDisposable
             pendingBody = null;
             Send("op", PartnerOpCodec.Encode(body));
         }
+        CheckMounts(now);
         if (mirrorDirty) ApplyMirror();
         else if (packsDirty && partner is { } p && mirroredOn is not null)
         {
@@ -586,6 +590,7 @@ public sealed class PartnerLink : IDisposable
         }
         var result = dresser.WearPack(index, op.Pack!, redirections,
             op.OptionsOnly ? null : (op.Slot, op.ItemId, op.Dye1, op.Dye2));
+        if (!result.IsError) mountChecks.Add((DateTime.UtcNow.AddSeconds(2), "you", index, op.Pack!, redirections));
         Done(result, $"Your partner is wearing \"{op.Name}\" now.");
         nextLook = DateTime.MinValue;
     }
@@ -645,13 +650,47 @@ public sealed class PartnerLink : IDisposable
                 transfers?.Request(files.Missing(pack));
                 continue;
             }
-            if (penumbra.AddFiles(MirrorTag(pack.Directory), target, redirections, pack.Manipulations) is PenumbraApiEc.Success or PenumbraApiEc.NothingChanged)
+            var ec = penumbra.AddFiles(MirrorTag(pack.Directory), target, redirections, pack.Manipulations);
+            log.Information($"Showing \"{pack.Name}\" on your partner: Penumbra says {ec}.");
+            if (ec is PenumbraApiEc.Success or PenumbraApiEc.NothingChanged)
             {
+                mountChecks.Add((DateTime.UtcNow.AddSeconds(2), "your partner", p.Index, pack, redirections));
                 mirroredPacks[pack.Directory] = (target, Signature(pack));
                 changed = true;
             }
         }
         if (changed) penumbra.Redraw(p.Index);
+    }
+
+    /// <summary>
+    /// Escribe en el log si el juego de verdad carga los archivos del mod (sin rutas de tu PC): así se
+    /// sabe si un "se ve normal" es porque Penumbra no lo aplicó o por otra cosa (otro plugin, la prenda...).
+    /// </summary>
+    private void CheckMounts(DateTime now)
+    {
+        for (var i = mountChecks.Count - 1; i >= 0; i--)
+        {
+            var (due, who, index, pack, redirections) = mountChecks[i];
+            if (now < due) continue;
+            mountChecks.RemoveAt(i);
+            var sample = pack.Files.Keys.Where(k => k.EndsWith(".mdl", StringComparison.Ordinal)).Concat(pack.Files.Keys).FirstOrDefault();
+            string status;
+            try
+            {
+                if (sample is null) status = "no files to check";
+                else
+                {
+                    var resolved = penumbra.ResolveFor(sample, index);
+                    status = string.Equals(Path.GetFullPath(resolved), Path.GetFullPath(redirections[sample]), StringComparison.OrdinalIgnoreCase) ? "the game loads our file"
+                        : string.Equals(resolved, sample, StringComparison.OrdinalIgnoreCase) ? "the game loads its own file (mod NOT applied)"
+                        : "the game loads a file from another mod (another mod wins)";
+                }
+            }
+            catch (Exception e) { status = "couldn't check: " + e.GetType().Name; }
+            log.Information($"Mod check, \"{pack.Name}\" on {who}: {pack.Files.Count} files, {pack.Swaps.Count} swaps, " +
+                            $"{pack.Manipulations.Count} metadata ({string.Join(", ", pack.Manipulations.GroupBy(m => (string?)m["Type"]).Select(g => $"{g.Key} {g.Count()}"))}). " +
+                            $"{sample}: {status}.");
+        }
     }
 
     private static string Signature(ModPack pack) => pack.ToJson().ToString(Newtonsoft.Json.Formatting.None);

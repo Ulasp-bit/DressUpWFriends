@@ -30,6 +30,7 @@ public sealed class PenumbraIpc(IDalamudPluginInterface pi)
     private readonly GetModList getModList = new(pi);
     private readonly GetChangedItemAdapterList getChangedItems = new(pi);
     private readonly GetCollectionForObject getCollectionForObject = new(pi);
+    private readonly ResolveGameObjectPath resolveGameObjectPath = new(pi);
     private readonly GetCurrentModSettings getCurrentModSettings = new(pi);
     private readonly GetAvailableModSettings getAvailableModSettings = new(pi);
     private readonly SetTemporaryModSettingsPlayer setTemporaryModSettings = new(pi);
@@ -41,6 +42,9 @@ public sealed class PenumbraIpc(IDalamudPluginInterface pi)
 
     /// <summary>Carpeta donde Penumbra guarda los mods.</summary>
     public string ModRoot() => getModDirectory.Invoke();
+
+    /// <summary>Qué archivo carga de verdad ese personaje para esa ruta del juego (para diagnosticar).</summary>
+    public string ResolveFor(string gamePath, int objectIndex) => resolveGameObjectPath.Invoke(gamePath, objectIndex);
 
     /// <summary>La colección que usa el personaje (en tu pantalla), o null.</summary>
     public Guid? CollectionOf(int objectIndex)

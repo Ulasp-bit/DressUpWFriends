@@ -16,7 +16,9 @@ public sealed record ModFiles(IReadOnlyDictionary<string, string> Files, IReadOn
 ///
 /// Prioridad: lo de los grupos gana sobre default_mod; entre grupos, el de mayor "Priority"
 /// (a igual prioridad, el que va después en el orden de archivos); dentro de un grupo Multi, igual
-/// con la prioridad de cada opción. Los grupos "Imc" solo cambian metadatos y se ignoran.
+/// con la prioridad de cada opción. Los grupos "Imc" no traen archivos: arman un metadato (qué variante
+/// de material y qué partes del modelo se ven). Desde 1.7 un grupo u opción puede tener "Condition"
+/// (solo cuenta si otras opciones están elegidas); se evalúan como en Penumbra.
 /// </summary>
 public static class ModFileResolver
 {
@@ -61,27 +63,37 @@ public static class ModFileResolver
 
         if (defaults is not null) Apply(defaults, files, swaps, meta);
 
-        var groups = groupList
-            .Select((g, order) => (Group: g, Order: order))
-            .OrderBy(g => Priority(g.Group))
+        // Primero qué opciones están elegidas (por su Id), para poder evaluar las condiciones.
+        var picks = groupList.Select(g =>
+        {
+            var optionList = g["Options"] as JArray ?? [];
+            var name = g["Name"]?.Value<string>() ?? "";
+            return (Group: g, Options: optionList, Chosen: Chosen(g, optionList, options.TryGetValue(name, out var picked) ? picked : null));
+        }).ToList();
+        var enabled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (_, optionList, chosen) in picks)
+            foreach (var i in chosen.Where(i => i >= 0 && i < optionList.Count))
+                if (optionList[i]?["Id"]?.Type == JTokenType.String) enabled.Add(optionList[i]!["Id"]!.Value<string>()!);
+        bool Allowed(JToken? obj) => obj is not JObject o || o["Condition"] is not JObject c || Evaluate(c, enabled, 0);
+
+        var groups = picks
+            .Select((g, order) => (Pick: g, Order: order))
+            .OrderBy(g => Priority(g.Pick.Group))
             .ThenBy(g => g.Order);
 
-        foreach (var (group, _) in groups)
+        foreach (var ((group, optionList, chosen), _) in groups)
         {
-            var name = group["Name"]?.Value<string>() ?? "";
-            var optionList = group["Options"] as JArray ?? [];
-            var chosen = Chosen(group, optionList, options.TryGetValue(name, out var picked) ? picked : null);
-
+            if (!Allowed(group)) continue;
             switch (group["Type"]?.Value<string>())
             {
                 case "Single":
-                    if (chosen.FirstOrDefault() is var index && index >= 0 && index < optionList.Count && optionList[index] is JObject single)
+                    if (chosen.FirstOrDefault() is var index && index >= 0 && index < optionList.Count && optionList[index] is JObject single && Allowed(single))
                         Apply(single, files, swaps, meta);
                     break;
                 case "Multi":
                     foreach (var option in chosen.Where(i => i >= 0 && i < optionList.Count)
                                  .Select(i => (Option: optionList[i] as JObject, Index: i))
-                                 .Where(o => o.Option is not null)
+                                 .Where(o => o.Option is not null && Allowed(o.Option))
                                  .OrderBy(o => Priority(o.Option!))
                                  .ThenBy(o => o.Index))
                         Apply(option.Option!, files, swaps, meta);
@@ -91,9 +103,50 @@ public static class ModFileResolver
                     if (group["Containers"] is JArray containers && mask < containers.Count && containers[mask] is JObject container)
                         Apply(container, files, swaps, meta);
                     break;
+                case "Imc":
+                    if (ImcManipulation(group, optionList, chosen, Allowed) is { } imc && MetaKey(imc) is { } key) meta[key] = imc;
+                    break;
             }
         }
         return new ModFiles(files, swaps, meta.Values.ToList());
+    }
+
+    /// <summary>
+    /// El metadato de un grupo Imc, como lo arma Penumbra: su entrada por defecto con la máscara de
+    /// partes visibles cambiada (XOR) por cada opción elegida. null si el grupo está apagado o roto.
+    /// </summary>
+    private static JObject? ImcManipulation(JObject group, JArray optionList, List<int> chosen, Func<JToken?, bool> allowed)
+    {
+        if (group["Identifier"] is not JObject identifier || group["DefaultEntry"] is not JObject entry) return null;
+        // "Se puede apagar": Penumbra agrega una opción extra al final que apaga el grupo.
+        if (group["CanBeDisabled"]?.Type == JTokenType.Boolean && group["CanBeDisabled"]!.Value<bool>() && chosen.Contains(optionList.Count))
+            return null;
+        var mask = entry["AttributeMask"]?.Type == JTokenType.Integer ? entry["AttributeMask"]!.Value<int>() : 0;
+        foreach (var i in chosen.Where(i => i >= 0 && i < optionList.Count))
+            if (optionList[i] is JObject option && allowed(option) && option["AttributeMask"]?.Type == JTokenType.Integer)
+                mask ^= option["AttributeMask"]!.Value<int>();
+
+        var manipulation = (JObject)identifier.DeepClone();
+        var newEntry = (JObject)entry.DeepClone();
+        newEntry["AttributeMask"] = mask & 0x3FF;
+        manipulation["Entry"] = newEntry;
+        return new JObject { ["Type"] = "Imc", ["Manipulation"] = manipulation };
+    }
+
+    /// <summary>Las condiciones de Penumbra: Setting (opción elegida), And, Or, Not, True, False.</summary>
+    private static bool Evaluate(JObject condition, HashSet<string> enabled, int depth)
+    {
+        if (depth > 16) return true; // algo raro: mejor no esconder nada
+        var children = (condition["Conditions"] as JArray ?? []).OfType<JObject>();
+        return condition["Type"]?.Value<string>() switch
+        {
+            "Setting" => condition["Setting"]?.Type == JTokenType.String && enabled.Contains(condition["Setting"]!.Value<string>()!),
+            "And" => children.All(c => Evaluate(c, enabled, depth + 1)),
+            "Or" => children.Any(c => Evaluate(c, enabled, depth + 1)),
+            "Not" => condition["Condition"] is not JObject inner || !Evaluate(inner, enabled, depth + 1),
+            "False" => false,
+            _ => true,
+        };
     }
 
     /// <summary>Índices de las opciones elegidas (o las por defecto del grupo si no se eligió nada).</summary>
@@ -107,7 +160,9 @@ public static class ModFileResolver
         var defaults = group["DefaultSettings"]?.Type == JTokenType.Integer ? group["DefaultSettings"]!.Value<long>() : 0;
         return group["Type"]?.Value<string>() == "Single"
             ? [(int)defaults]
-            : Enumerable.Range(0, Math.Min(optionList.Count, 63)).Where(i => (defaults & (1L << i)) != 0).ToList();
+            // En Imc puede haber un bit más: la opción "apagar" que Penumbra agrega al final.
+            : Enumerable.Range(0, Math.Min(optionList.Count + (group["Type"]?.Value<string>() == "Imc" ? 1 : 0), 63))
+                .Where(i => (defaults & (1L << i)) != 0).ToList();
     }
 
     private static int Priority(JObject obj) =>
