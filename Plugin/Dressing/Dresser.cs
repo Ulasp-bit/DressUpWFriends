@@ -100,7 +100,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
             return new ActionResult("Penumbra isn't ready.", true);
 
         RemovePack(pack.Directory);
-        var ec = penumbra.AddFiles(PackTag(pack.Directory), collection, redirections);
+        var ec = penumbra.AddFiles(PackTag(pack.Directory), collection, redirections, pack.Manipulations);
         if (ec is not (PenumbraApiEc.Success or PenumbraApiEc.NothingChanged))
             return new ActionResult(PenumbraIpc.Describe(ec), true);
         wornPacks[pack.Directory] = (collection, pack);

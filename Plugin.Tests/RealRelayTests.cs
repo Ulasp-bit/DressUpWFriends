@@ -113,7 +113,7 @@ public sealed class RealRelayTests : IAsyncLifetime
             return guestStore.Redirections(received) is not null || errors.Count > 0;
         });
 
-        Assert.Empty(errors);
+        Assert.True(errors.Count == 0, string.Join("\n", errors));
         var path = guestStore.Redirections(received)!["chara/equipment/e0001/model/c0201e0001_top.mdl"];
         Assert.Equal(content, await File.ReadAllBytesAsync(path));
         Assert.Equal(".mdl", Path.GetExtension(path));

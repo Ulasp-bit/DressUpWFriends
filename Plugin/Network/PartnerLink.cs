@@ -299,8 +299,7 @@ public sealed class PartnerLink : IDisposable
                 transfers?.OnFile(message.Data);
                 break;
             case "result" when Ready:
-                results.Enqueue((message.Data["text"]?.Value<string>() ?? "", message.Data["error"]?.Value<bool>() ?? false));
-                while (results.Count > 20) results.Dequeue();
+                Tell(message.Data["text"]?.Value<string>() ?? "", message.Data["error"]?.Value<bool>() ?? false);
                 break;
             // Antes de confirmar (o tipos desconocidos): se ignora.
         }
@@ -312,7 +311,7 @@ public sealed class PartnerLink : IDisposable
         var op = PartnerOpCodec.Decode(data);
         if (op is null)
         {
-            Reply("That change couldn't be read.", true);
+            Reply("Your partner's game couldn't read that change. Do you both have the latest version?", true);
             return;
         }
         if (!config.AllowPartner.Allows(PartnerOpCodec.OpName(op)))
@@ -338,7 +337,9 @@ public sealed class PartnerLink : IDisposable
             waitingForFiles.RemoveAll(w => w.Directory == withFiles.Directory);
             waitingForFiles.Add(withFiles);
             transfers?.Request(missing);
-            Reply($"Receiving \"{withFiles.Name}\" ({Megabytes(missing.Sum(m => m.Size))})...", false);
+            var size = Megabytes(missing.Sum(m => m.Size));
+            Tell($"Receiving \"{withFiles.Name}\" from your partner ({size})...", false);
+            Reply($"Sending \"{withFiles.Name}\" to your partner ({size})...", false);
             return;
         }
 
@@ -354,8 +355,38 @@ public sealed class PartnerLink : IDisposable
             RevertOp => dresser.RevertAll(index),
             _ => new ActionResult("Unknown change.", true),
         };
-        Reply(result.Message, result.IsError);
+        Done(result, op switch
+        {
+            DressOp { DyeOnly: true } => "Dyed your partner's gear.",
+            DressOp => "Your partner is wearing it now.",
+            ModOp { OptionsOnly: true } m => $"Changed the options of \"{m.Name}\" on your partner.",
+            ModOp m => $"Your partner is wearing \"{m.Name}\" now.",
+            AdvancedDyesOp or ResetDyesOp => "Updated your partner's advanced dyes.",
+            BodyOp { ProfileJson: not null } => "Updated your partner's body.",
+            BodyOp => "Your partner is back to their own body.",
+            RevertOp => "Your partner is back to how they were.",
+            _ => result.Message,
+        });
         nextLook = DateTime.MinValue; // que vea el cambio cuanto antes
+    }
+
+    /// <summary>
+    /// Un cambio de tu pareja ya hecho: tú ves el mensaje tal cual ("... from your partner") y tu pareja
+    /// uno escrito para ella. Los errores le llegan con el aviso de que pasaron de tu lado.
+    /// </summary>
+    private void Done(ActionResult result, string forPartner)
+    {
+        Tell(result.Message, result.IsError);
+        if (result.IsError) Reply($"On your partner's side: {result.Message}", true);
+        else if (result.Message == "Nothing to revert.") Reply(result.Message, false);
+        else Reply(forPartner, false);
+    }
+
+    /// <summary>Un mensaje para tu propia ventana.</summary>
+    private void Tell(string text, bool error)
+    {
+        results.Enqueue((text, error));
+        while (results.Count > 20) results.Dequeue();
     }
 
     private void Reply(string text, bool error) => Send("result", new JObject { ["text"] = text, ["error"] = error });
@@ -508,7 +539,7 @@ public sealed class PartnerLink : IDisposable
             var (task, op) = preparing[i];
             if (!task.IsCompleted) continue;
             preparing.RemoveAt(i);
-            if (task.IsCompletedSuccessfully && task.Result.Files.Count + task.Result.Swaps.Count > 0)
+            if (task.IsCompletedSuccessfully && !task.Result.IsEmpty)
             {
                 Send("op", PartnerOpCodec.Encode(op with { Pack = task.Result }));
                 results.Enqueue(($"Sent \"{op.Name}\" to your partner ({Megabytes(task.Result.TotalBytes)}).", false));
@@ -549,12 +580,13 @@ public sealed class PartnerLink : IDisposable
     {
         if (files.Redirections(op.Pack!) is not { } redirections)
         {
-            Reply("Some files of that mod are missing.", true);
+            Tell($"Some files of \"{op.Name}\" didn't arrive.", true);
+            Reply($"Some files of \"{op.Name}\" didn't reach your partner. Try again.", true);
             return;
         }
         var result = dresser.WearPack(index, op.Pack!, redirections,
             op.OptionsOnly ? null : (op.Slot, op.ItemId, op.Dye1, op.Dye2));
-        Reply(result.Message, result.IsError);
+        Done(result, $"Your partner is wearing \"{op.Name}\" now.");
         nextLook = DateTime.MinValue;
     }
 
@@ -613,7 +645,7 @@ public sealed class PartnerLink : IDisposable
                 transfers?.Request(files.Missing(pack));
                 continue;
             }
-            if (penumbra.AddFiles(MirrorTag(pack.Directory), target, redirections) is PenumbraApiEc.Success or PenumbraApiEc.NothingChanged)
+            if (penumbra.AddFiles(MirrorTag(pack.Directory), target, redirections, pack.Manipulations) is PenumbraApiEc.Success or PenumbraApiEc.NothingChanged)
             {
                 mirroredPacks[pack.Directory] = (target, Signature(pack));
                 changed = true;

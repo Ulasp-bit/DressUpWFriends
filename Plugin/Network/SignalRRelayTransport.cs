@@ -96,6 +96,20 @@ public sealed class SignalRRelayTransport : IRelayTransport, IBlobTransport, IAs
         response.EnsureSuccessStatusCode();
         await using var body = await response.Content.ReadAsStreamAsync(ct);
         await read(body);
+
+        // Esperar a que el relay cierre la descarga antes de colgar: si colgamos apenas llega el último
+        // byte, al relay le puede fallar su último "flush" y le dice al que envía que falló.
+        // Lo que pase aquí no importa: el archivo ya se leyó entero y se comprueba con su SHA-256.
+        try
+        {
+            using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            wait.CancelAfter(TimeSpan.FromSeconds(10));
+            var rest = new byte[1024];
+            var extra = 0;
+            int n;
+            while ((n = await body.ReadAsync(rest, wait.Token)) > 0 && (extra += n) < 64 * 1024) { }
+        }
+        catch (Exception e) when (e is IOException or OperationCanceledException or HttpRequestException) { }
     }
 
     private Uri BlobUri(string transferId) => new(relay, Protocol.BlobPath(Uri.EscapeDataString(transferId)));

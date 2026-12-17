@@ -3,7 +3,8 @@ using Newtonsoft.Json.Linq;
 namespace DressUpWFriends.Plugin.Mods;
 
 /// <summary>Qué archivos usa un mod con ciertas opciones: ruta del juego → archivo dentro de la carpeta del mod.</summary>
-public sealed record ModFiles(IReadOnlyDictionary<string, string> Files, IReadOnlyDictionary<string, string> Swaps);
+/// <param name="Meta">Metadatos del mod ({"Type", "Manipulation"}, como en sus archivos): p. ej. qué razas usan el modelo de otra.</param>
+public sealed record ModFiles(IReadOnlyDictionary<string, string> Files, IReadOnlyDictionary<string, string> Swaps, IReadOnlyList<JObject> Meta);
 
 /// <summary>
 /// Lee el formato de carpeta de Penumbra y calcula qué archivos
@@ -56,8 +57,9 @@ public static class ModFileResolver
     {
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
         var swaps = new Dictionary<string, string>(StringComparer.Ordinal);
+        var meta = new Dictionary<string, JObject>(StringComparer.Ordinal);
 
-        if (defaults is not null) Apply(defaults, files, swaps);
+        if (defaults is not null) Apply(defaults, files, swaps, meta);
 
         var groups = groupList
             .Select((g, order) => (Group: g, Order: order))
@@ -74,7 +76,7 @@ public static class ModFileResolver
             {
                 case "Single":
                     if (chosen.FirstOrDefault() is var index && index >= 0 && index < optionList.Count && optionList[index] is JObject single)
-                        Apply(single, files, swaps);
+                        Apply(single, files, swaps, meta);
                     break;
                 case "Multi":
                     foreach (var option in chosen.Where(i => i >= 0 && i < optionList.Count)
@@ -82,16 +84,16 @@ public static class ModFileResolver
                                  .Where(o => o.Option is not null)
                                  .OrderBy(o => Priority(o.Option!))
                                  .ThenBy(o => o.Index))
-                        Apply(option.Option!, files, swaps);
+                        Apply(option.Option!, files, swaps, meta);
                     break;
                 case "Combining":
                     var mask = chosen.Where(i => i is >= 0 and < 31).Aggregate(0, (m, i) => m | (1 << i));
                     if (group["Containers"] is JArray containers && mask < containers.Count && containers[mask] is JObject container)
-                        Apply(container, files, swaps);
+                        Apply(container, files, swaps, meta);
                     break;
             }
         }
-        return new ModFiles(files, swaps);
+        return new ModFiles(files, swaps, meta.Values.ToList());
     }
 
     /// <summary>Índices de las opciones elegidas (o las por defecto del grupo si no se eligió nada).</summary>
@@ -111,8 +113,12 @@ public static class ModFileResolver
     private static int Priority(JObject obj) =>
         obj["Priority"]?.Type == JTokenType.Integer ? obj["Priority"]!.Value<int>() : 0;
 
-    private static void Apply(JObject container, Dictionary<string, string> files, Dictionary<string, string> swaps)
+    private static void Apply(JObject container, Dictionary<string, string> files, Dictionary<string, string> swaps, Dictionary<string, JObject> meta)
     {
+        // Si dos opciones cambian lo mismo, gana la que se aplica después (más prioridad), igual que los archivos.
+        if (container["Manipulations"] is JArray manipulations)
+            foreach (var m in manipulations.OfType<JObject>())
+                if (MetaKey(m) is { } key) meta[key] = (JObject)m.DeepClone();
         if (container["Files"] is JObject fileMap)
             foreach (var (gamePath, value) in fileMap)
                 if (value?.Type == JTokenType.String && SafeRelative(value.Value<string>()!) is { } relative)
@@ -129,6 +135,15 @@ public static class ModFileResolver
                     swaps[key] = value.Value<string>()!.ToLowerInvariant();
                     files.Remove(key);
                 }
+    }
+
+    /// <summary>Qué cambia un metadato (su tipo y a qué afecta, sin el valor nuevo), o null si no se entiende.</summary>
+    public static string? MetaKey(JObject manipulation)
+    {
+        if (manipulation["Type"]?.Type != JTokenType.String || manipulation["Manipulation"] is not JObject what) return null;
+        var target = (JObject)what.DeepClone();
+        target.Remove("Entry");
+        return manipulation["Type"]!.Value<string>() + ":" + target.ToString(Newtonsoft.Json.Formatting.None);
     }
 
     /// <summary>Ruta relativa a la carpeta del mod con "/", o null si se sale de ella.</summary>

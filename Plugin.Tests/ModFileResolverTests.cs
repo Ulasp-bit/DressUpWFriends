@@ -1,3 +1,4 @@
+using Newtonsoft.Json.Linq;
 using DressUpWFriends.Plugin.Mods;
 
 namespace DressUpWFriends.Plugin.Tests;
@@ -138,6 +139,23 @@ public class ModFileResolverTests
         Assert.Equal("big.mdl", result.Files["chara/x.mdl"]);
         Assert.Equal("belt.mdl", result.Files["chara/belt.mdl"]);
         Assert.Equal("chara/t.tex", result.Swaps["chara/s.tex"]);
+    }
+
+    [Fact]
+    public void Metadata_is_collected_and_the_later_option_wins()
+    {
+        // Ej.: "Eqdp" hace que otras razas usen el modelo de Hyur; sin esto se ven con la ropa normal.
+        var meta = """
+            {"FileVersion":4,
+             "DefaultData":{"Manipulations":[{"Type":"Eqdp","Manipulation":{"Gender":"Female","Race":"Hrothgar","SetId":6268,"Slot":"Body","Entry":0}}]},
+             "Groups":[{"Type":"Single","Name":"Fix","Options":[{"Name":"On","Manipulations":[
+                {"Type":"Eqdp","Manipulation":{"Gender":"Female","Race":"Hrothgar","SetId":6268,"Slot":"Body","Entry":3}},
+                {"Type":"Est","Manipulation":{"Gender":"Female","Race":"Midlander","SetId":6268,"Slot":"Body","Entry":622}}]}]}]}
+            """;
+        var mod = new Dictionary<string, string> { ["meta.json"] = meta };
+        var result = ModFileResolver.Resolve(Names(mod), Folder(mod), Opt(("Fix", ["On"])));
+        Assert.Equal(2, result.Meta.Count);
+        Assert.Equal(3, result.Meta.Single(m => (string)m["Type"]! == "Eqdp")["Manipulation"]!["Entry"]!.Value<int>());
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using System.Reflection;
 using Dalamud.Plugin;
+using Newtonsoft.Json.Linq;
 using DressUpWFriends.Plugin.Dressing;
 using Penumbra.Api.Enums;
 using Penumbra.Api.IpcSubscribers;
@@ -52,8 +53,25 @@ public sealed class PenumbraIpc(IDalamudPluginInterface pi)
     /// Monta archivos como un mod temporal en una colección (ruta del juego → archivo en tu PC, o ruta
     /// del juego para los swaps). No instala nada: desaparece al quitarlo o al cerrar el juego.
     /// </summary>
-    public PenumbraApiEc AddFiles(string tag, Guid collection, Dictionary<string, string> redirections) =>
-        addTemporaryMod.Invoke(tag, collection, redirections, string.Empty, Priority);
+    public PenumbraApiEc AddFiles(string tag, Guid collection, Dictionary<string, string> redirections, IReadOnlyList<JObject> meta) =>
+        addTemporaryMod.Invoke(tag, collection, redirections, ManipString(meta), Priority);
+
+    /// <summary>
+    /// Metadatos en el texto que entiende Penumbra: base64 de GZip(versión 0 + JSON de la lista), la
+    /// misma lista que guardan los mods en sus archivos.
+    /// </summary>
+    public static string ManipString(IReadOnlyList<JObject> meta)
+    {
+        if (meta.Count == 0) return string.Empty;
+        var json = System.Text.Encoding.UTF8.GetBytes(new JArray(meta).ToString(Newtonsoft.Json.Formatting.None));
+        using var output = new MemoryStream();
+        using (var zip = new System.IO.Compression.GZipStream(output, System.IO.Compression.CompressionLevel.Optimal))
+        {
+            zip.WriteByte(0);
+            zip.Write(json);
+        }
+        return Convert.ToBase64String(output.ToArray());
+    }
 
     public PenumbraApiEc RemoveFiles(string tag, Guid collection) =>
         removeTemporaryMod.Invoke(tag, collection, Priority);

@@ -94,7 +94,8 @@ public sealed class FileStore
             .Where(s => GamePaths.IsAllowed(s.Key) && GamePaths.IsAllowed(s.Value))
             .Take(ModPack.MaxFiles - files.Count)
             .ToDictionary(s => s.Key, s => s.Value);
-        return new ModPack(modDirectory, modName, files, swaps);
+        var meta = resolved.Meta.Where(ModPack.IsValidMeta).Take(ModPack.MaxMeta).ToList();
+        return new ModPack(modDirectory, modName, files, swaps, meta);
     }
 
     /// <summary>Para Penumbra: ruta del juego → archivo en tu PC (o ruta del juego, para los swaps). null si falta algo.</summary>
