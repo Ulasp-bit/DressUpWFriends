@@ -26,6 +26,9 @@ public sealed class Configuration : IPluginConfiguration
     // Notificaciones en la esquina con barra mientras llegan o se envían mods.
     public bool ShowTransferNotifications { get; set; } = true;
 
+    // Al terminar una sesión, volver al look de antes (si no guardaste el look, se vuelve siempre).
+    public bool RevertOnSessionEnd { get; set; } = true;
+
     // Al terminar la sesión, preguntar si guardar el look (si no, se descarta lo de la pareja).
     public bool AskToSaveOnEnd { get; set; } = true;
 

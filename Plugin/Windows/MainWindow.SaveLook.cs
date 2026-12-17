@@ -70,7 +70,7 @@ public sealed partial class MainWindow
                 saveError = result.IsError ? result.Message : null;
                 if (!result.IsError)
                 {
-                    FinishSave();
+                    FinishSave(saved: true);
                     ImGui.CloseCurrentPopup();
                 }
             }
@@ -81,7 +81,7 @@ public sealed partial class MainWindow
         ImGui.SameLine();
         if (saveMode != SaveMode.Normal && ImGui.Button(saveMode == SaveMode.Leaving ? "Leave without saving" : "Don't save"))
         {
-            FinishSave();
+            FinishSave(saved: false);
             ImGui.CloseCurrentPopup();
         }
         if (saveMode != SaveMode.PartnerLeft)
@@ -92,11 +92,12 @@ public sealed partial class MainWindow
         ImGui.EndPopup();
     }
 
-    // Después de guardar (o no): si era al salir, se sale; los mods sin guardar se borran.
-    private void FinishSave()
+    // Después de guardar (o no): si era al salir, se sale; los mods sin guardar se borran. Sin guardar,
+    // siempre vuelves a tu look; guardando, decide el ajuste.
+    private void FinishSave(bool saved)
     {
-        if (saveMode == SaveMode.Leaving) link.Leave();
-        if (saveMode == SaveMode.PartnerLeft) link.DiscardPartnerMods();
+        if (saveMode == SaveMode.Leaving) link.Leave(declinedSave: !saved);
+        if (saveMode == SaveMode.PartnerLeft) link.FinishPartnerLeft(saved);
     }
 
     // ---------------------------------------------------------------- Choques entre mods

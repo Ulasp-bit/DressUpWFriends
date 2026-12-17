@@ -140,6 +140,15 @@ public sealed class SettingsWindow : Window
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("If this is off, mods your partner sent are removed when the session ends,\nunless you saved the look before.");
 
+        var revert = config.RevertOnSessionEnd;
+        if (ImGui.Checkbox("Go back to your own look when the session ends", ref revert))
+        {
+            config.RevertOnSessionEnd = revert;
+            save();
+        }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Off: you keep the outfit after the session.\nIf you choose not to save the look, you always go back to your own look.");
+
         var notify = config.ShowTransferNotifications;
         if (ImGui.Checkbox("Show notifications while mods are received or sent", ref notify))
         {

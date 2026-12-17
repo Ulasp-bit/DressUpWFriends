@@ -150,11 +150,13 @@ public sealed class PartnerLink : IDisposable
 
     // Salir tú: la sesión se suelta en el acto. Si siguiera aquí mientras se desconecta, el siguiente cuadro
     // la vería "cortada" como si tu pareja se hubiera ido y volvería a ofrecer guardar el look.
-    public void Leave()
+    // declinedSave: elegiste no guardar el look; entonces se vuelve a tu look sí o sí.
+    public void Leave(bool declinedSave = false)
     {
         var current = session;
         session = null;
         OfferSave = false;
+        if (current is not null) RevertMyLook(declinedSave);
         EndPartner();
         if (current is not null) _ = Run(async () =>
         {
@@ -262,6 +264,8 @@ public sealed class PartnerLink : IDisposable
                 // La pareja se fue o se cortó: quitar el reflejo y cerrar la conexión con el relay.
                 // Si llevas cosas suyas, primero se ofrece guardar el look.
                 var offer = config.AskToSaveOnEnd && HasSomethingToSave;
+                // Si se va a ofrecer guardar, se espera a la respuesta (FinishPartnerLeft) para revertir.
+                if (!offer) RevertMyLook(declinedSave: false);
                 EndPartner(keepPartnerMods: offer);
                 OfferSave = offer;
                 var ended = session;
@@ -580,6 +584,30 @@ public sealed class PartnerLink : IDisposable
     public bool AskToSaveOnEnd => config.AskToSaveOnEnd;
 
     public bool HasSomethingToSave => dresser.HasChanges || temporaryMods.HasAny;
+
+    // Respuesta al "tu pareja se fue, ¿guardas el look?": primero tu look (según el ajuste, o sí o sí si no
+    // guardaste) y después se borran los mods suyos que no guardaste.
+    public void FinishPartnerLeft(bool saved)
+    {
+        RevertMyLook(declinedSave: !saved);
+        DiscardPartnerMods();
+    }
+
+    // Vuelve a como estabas antes de los cambios de esta sesión, si toca (ver SessionEnd).
+    private void RevertMyLook(bool declinedSave)
+    {
+        if (!SessionEnd.ShouldRevert(config.RevertOnSessionEnd, declinedSave) || !dresser.HasChanges) return;
+        if (localPlayer() is not { } me) return;
+        try
+        {
+            var result = dresser.RevertAll(me.Index);
+            Tell(result.IsError ? result.Message : "The session ended: you are back to your own look.", result.IsError);
+        }
+        catch (Exception e)
+        {
+            log.Warning(e, "Could not revert your look when the session ended.");
+        }
+    }
 
     // Borra los mods que te mandó tu pareja y no guardaste.
     public void DiscardPartnerMods()
