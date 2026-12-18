@@ -123,16 +123,9 @@ public sealed partial class MainWindow
         var currentWorn = worn.GetValueOrDefault(selectedSlot);
         var currentItem = data.Items.Get((uint)currentWorn.ItemId);
 
-        // Con mods: Reload y Equip van abajo del todo, fijos; el resto arriba.
-        if (view != EditorView.Mods)
-        {
-            DrawSlotEditorBody(data, index, currentWorn, currentItem);
-            return;
-        }
-        var footer = ImGui.GetFrameHeight() + ImGui.GetStyle().ItemSpacing.Y;
-        if (ImGui.BeginChild("##editorBody", new Vector2(0, -footer), false)) DrawSlotEditorBody(data, index, currentWorn, currentItem);
+        // Siempre dentro del mismo hijo: así el margen es igual con Game items y con Penumbra mods.
+        if (ImGui.BeginChild("##editorBody", Vector2.Zero, false)) DrawSlotEditorBody(data, index, currentWorn, currentItem);
         ImGui.EndChild();
-        DrawModFooter(index, currentItem);
     }
 
     private void DrawSlotEditorBody(Catalogs data, int index, WornItem currentWorn, CatalogItem? currentItem)
@@ -153,6 +146,7 @@ public sealed partial class MainWindow
             var showMods = view == EditorView.Mods;
             DrawToggle("##itemKind", ref showMods, "Game items", "Penumbra mods");
             view = showMods ? EditorView.Mods : EditorView.GameItems;
+            if (view == EditorView.Mods) DrawModButtons(index, currentItem);
             if (view == EditorView.Mods) DrawModPicker(index, currentItem);
             else DrawItemPicker(data, index, currentItem);
         }
@@ -285,23 +279,25 @@ public sealed partial class MainWindow
         ImGui.EndChild();
     }
 
-    // Pie del editor con mods: Reload a la izquierda y Equip a la derecha, a la misma altura.
-    private void DrawModFooter(int index, CatalogItem? currentItem)
+    // Reload mods y Equip, a la derecha de la fila de "Game items / Penumbra mods".
+    private void DrawModButtons(int index, CatalogItem? currentItem)
     {
         var style = ImGui.GetStyle();
+        var mod = openMod;
+        var hasItem = mod is not null && (mods()?.Search(selectedSlot, "").FirstOrDefault(m => m.Mod.Directory == mod.Directory)?.Items.Count ?? 0) > 0;
+        var wearingIt = mod is not null && dresser.IsModActive(mod.Directory) && currentItem?.Id == openModItem;
+        var label = wearingIt ? "Apply again" : "Equip";
+        var width = Math.Max(90 * Scale, ImGui.CalcTextSize(label).X + style.FramePadding.X * 2);
+        var reloadWidth = ImGui.CalcTextSize("Reload mods").X + style.FramePadding.X * 2;
+
+        ImGui.SameLine(ImGui.GetContentRegionMax().X - width - style.ItemSpacing.X - reloadWidth);
         if (ImGui.Button("Reload mods"))
         {
             modOptions.Clear();
             reloadMods();
         }
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Read the mod list from Penumbra again (after installing or changing mods).");
-
-        var mod = openMod;
-        var hasItem = mod is not null && (mods()?.Search(selectedSlot, "").FirstOrDefault(m => m.Mod.Directory == mod.Directory)?.Items.Count ?? 0) > 0;
-        var wearingIt = mod is not null && dresser.IsModActive(mod.Directory) && currentItem?.Id == openModItem;
-        var label = wearingIt ? "Apply again" : "Equip";
-        var width = Math.Max(110 * Scale, ImGui.CalcTextSize(label).X + style.FramePadding.X * 2);
-        ImGui.SameLine(ImGui.GetContentRegionMax().X - width);
+        ImGui.SameLine();
         ImGui.BeginDisabled(!hasItem);
         if (ImGui.Button(label, new Vector2(width, 0)) && mod is not null)
             Report(dresser.DressWithMod(index, selectedSlot, mod, openModItem, dye1, dye2, modOptions.GetValueOrDefault(mod.Directory)));

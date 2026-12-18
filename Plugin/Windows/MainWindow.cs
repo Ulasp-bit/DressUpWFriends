@@ -226,7 +226,8 @@ public sealed partial class MainWindow : Window
     private void DrawPages()
     {
         DrawHeader();
-        ImGui.SetCursorPosY(ImGui.GetCursorPosY() - ImGui.GetStyle().ItemSpacing.Y + PageGap);   // contenido pegado a los botones
+        // Un respiro entre los botones de arriba (y el interruptor Yourself/Partner) y el contenido.
+        ImGui.SetCursorPosY(ImGui.GetCursorPosY() - ImGui.GetStyle().ItemSpacing.Y + 8 * Scale);
         if (page == Page.Partner)
         {
             if (ImGui.BeginChild("##partnerPage", Vector2.Zero, true)) DrawPartner();
