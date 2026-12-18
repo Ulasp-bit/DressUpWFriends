@@ -227,8 +227,8 @@ public sealed partial class MainWindow
         var noneRow = nothing is not null && (itemSearch.Length == 0 || "none".Contains(itemSearch.Trim(), StringComparison.OrdinalIgnoreCase));
         var results = data.Items.Search(selectedSlot, itemSearch, int.MaxValue, WeaponType(currentItem));
         var count = results.Count + (noneRow ? 1 : 0);
-        if (count == 0) ImGui.TextColored(Grey, selectedSlot == EquipSlot.OffHand && itemSearch.Length == 0 && WeaponType(currentItem) != WeaponFilter.Any
-            ? "Nothing goes in your off hand with this weapon." : "No items found.");
+        if (count == 0) ImGui.TextColored(Grey, WeaponType(currentItem) == WeaponFilter.Nothing
+            ? "Nothing can be shown in your off hand with this weapon." : "No items found.");
         else if (BeginComboList("##itemList", count))
         {
             // Al abrir, la lista empieza en la prenda que llevas (centrada).

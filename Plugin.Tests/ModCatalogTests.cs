@@ -131,7 +131,7 @@ public class ModWeaponTypeTests
             new RawModItems("book-dir", [new RawChangedItem("Grimoire", 1, 2)]),
         ], items);
 
-        Assert.Equal(["Shiny Sword"], catalog.Search(EquipSlot.MainHand, "", new WeaponFilter(Sword, 0)).Select(m => m.Mod.Name));
+        Assert.Equal(["Shiny Sword"], catalog.Search(EquipSlot.MainHand, "", new WeaponFilter(Sword)).Select(m => m.Mod.Name));
         Assert.Equal(2, catalog.Search(EquipSlot.MainHand, "", WeaponFilter.Any).Count);
     }
 }

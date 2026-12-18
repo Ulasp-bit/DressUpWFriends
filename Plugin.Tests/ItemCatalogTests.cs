@@ -67,7 +67,7 @@ public class WeaponTypeTests
     private const ushort GladiatorJobs = 38, CarpenterJobs = 9, LancerJobs = 47;
 
     private static CatalogItem Weapon(uint id, string name, ushort category, EquipSlot slot, ushort jobs) =>
-        new(id, name, new HashSet<EquipSlot> { slot }, 2, 0, category, jobs);
+        new(id, name, new HashSet<EquipSlot> { slot }, 2, 0, category);
 
     private static readonly CatalogItem SwordA = Weapon(1, "Sword A", Sword, EquipSlot.MainHand, GladiatorJobs);
     private static readonly CatalogItem SwordB = Weapon(2, "Sword B", Sword, EquipSlot.MainHand, GladiatorJobs);
@@ -76,7 +76,7 @@ public class WeaponTypeTests
     private static readonly CatalogItem Saw = Weapon(6, "Saw", SawPrimary, EquipSlot.MainHand, CarpenterJobs);
     private static readonly CatalogItem Hammer = Weapon(7, "Hammer", SawSecondary, EquipSlot.OffHand, CarpenterJobs);
     private static readonly CatalogItem Spear = Weapon(8, "Spear", Lance, EquipSlot.MainHand, LancerJobs);
-    private static readonly CatalogItem Hat = new(5, "Hat", new HashSet<EquipSlot> { EquipSlot.Head }, 2, 0, 30, 1);
+    private static readonly CatalogItem Hat = new(5, "Hat", new HashSet<EquipSlot> { EquipSlot.Head }, 2, 0, 30);
 
     private static readonly ItemCatalog Catalog = new([SwordA, SwordB, Grimoire, ShieldA, Saw, Hammer, Spear, Hat]);
 
@@ -91,9 +91,10 @@ public class WeaponTypeTests
     public void Off_hand_lists_only_its_own_type() =>
         Assert.Equal(["Shield A"], List(EquipSlot.OffHand, ShieldA, SwordA));
 
+    // Las herramientas secundarias de crafter y gatherer no se ven en el personaje: Glamourer no las acepta.
     [Fact]
-    public void Empty_off_hand_lists_the_off_hand_pieces_of_your_weapon_class() =>
-        Assert.Equal(["Hammer"], List(EquipSlot.OffHand, null, Saw));
+    public void Empty_off_hand_lists_nothing_even_for_crafters() =>
+        Assert.Empty(List(EquipSlot.OffHand, null, Saw));
 
     [Fact]
     public void Two_handed_weapon_leaves_the_off_hand_empty() =>
