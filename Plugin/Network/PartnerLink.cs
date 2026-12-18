@@ -175,12 +175,13 @@ public sealed class PartnerLink : IDisposable
     public Permissions MyPermissions => config.AllowPartner;
 
     // Dirección del relay (se guarda en la configuración).
-    public string RelayAddress
+    // El relay propio del jugador; vacío si usa el del plugin.
+    public string CustomRelay
     {
-        get => config.RelayAddress;
+        get => RelayChoice.Custom(config.RelayAddress);
         set
         {
-            config.RelayAddress = value;
+            config.RelayAddress = RelayChoice.Custom(value);
             saveConfig();
         }
     }
@@ -417,7 +418,7 @@ public sealed class PartnerLink : IDisposable
             if (old.Transport is IAsyncDisposable disposable) _ = Run(() => disposable.DisposeAsync().AsTask());
         }
         setupError = null;
-        if (!Uri.TryCreate(config.RelayAddress, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+        if (!Uri.TryCreate(RelayChoice.Address(config.RelayAddress), UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
         {
             session = null;
             setupError = "The relay address must start with https://.";

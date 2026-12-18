@@ -257,13 +257,18 @@ public sealed class SettingsWindow : Window
         Wrapped(Theme.TextSoft, "The server that connects you with your partner. Both of you must use the same one. "
             + "It only passes encrypted messages: it never sees your name, world, location or look.");
 
-        relayEdit ??= link.RelayAddress;
+        // Vacío = el relay del plugin; si el jugador escribe uno, se usa el suyo.
+        relayEdit ??= link.CustomRelay;
         ImGui.BeginDisabled(link.State != SessionState.Offline);
         ImGui.SetNextItemWidth(-ButtonWidth("Default"));
-        Theme.Input("##relay", null, ref relayEdit, 200);
-        if (ImGui.IsItemDeactivatedAfterEdit()) link.RelayAddress = relayEdit.Trim();
+        Theme.Input("##relay", "Using default (type https://... to use your own)", ref relayEdit, 200);
+        if (ImGui.IsItemDeactivatedAfterEdit())
+        {
+            link.CustomRelay = relayEdit;
+            relayEdit = link.CustomRelay;
+        }
         ImGui.SameLine();
-        if (ImGui.Button("Default##relayDefault")) link.RelayAddress = relayEdit = Configuration.DefaultRelay;
+        if (ImGui.Button("Default##relayDefault")) link.CustomRelay = relayEdit = "";
         ImGui.EndDisabled();
         if (link.State != SessionState.Offline) Wrapped(Theme.Warn, "Leave the session to change the relay.");
     }

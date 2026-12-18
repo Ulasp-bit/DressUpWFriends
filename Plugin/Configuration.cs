@@ -11,8 +11,8 @@ public sealed class Configuration : IPluginConfiguration
 
     public int Version { get; set; } = 1;
 
-    // Dirección del relay. Se puede cambiar por uno propio.
-    public string RelayAddress { get; set; } = DefaultRelay;
+    // Relay propio del jugador. Vacío = el del plugin (ver RelayChoice).
+    public string RelayAddress { get; set; } = "";
 
     // Carpeta de la lista de Penumbra para los mods que te mandan (se puede cambiar en los ajustes).
     public string PenumbraFolder { get; set; } = Mods.PenumbraFolder.Default;
