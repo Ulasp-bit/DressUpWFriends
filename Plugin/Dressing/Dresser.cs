@@ -341,6 +341,26 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
 
     public bool IsBoneChanged(string bone) => body?.IsChanged(bone) ?? false;
 
+    public BoneTransform OriginalBone(string bone) => body?.Original(bone) ?? BoneTransform.Identity;
+
+    public bool BonePropagates(string bone, BoneAttribute attribute) => body?.Propagates(bone, attribute) ?? false;
+
+    public ActionResult SetBonePropagate(int objectIndex, string bone, BoneAttribute attribute, bool on, bool mirror)
+    {
+        try
+        {
+            CaptureOriginalBody(objectIndex);
+            body ??= BodyEdit.FromProfile(bodyOriginal);
+            body.SetPropagate(bone, attribute, on, mirror);
+            var name = BoneCatalog.Get(bone).DisplayName;
+            return ApplyBody(objectIndex, on ? $"{name} now changes its child bones too." : $"{name} no longer changes its child bones.");
+        }
+        catch (Exception)
+        {
+            return new ActionResult("Customize+ isn't available.", true);
+        }
+    }
+
     // El perfil temporal de C+ que tenemos puesto (lo que se le manda a la pareja), o null.
     public string? CurrentBodyJson => bodyIndex is not null && body is not null
         ? BodyProfile.WithOverallScale(body.ToJson(), BodyScale)

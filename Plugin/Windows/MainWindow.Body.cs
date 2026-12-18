@@ -89,8 +89,9 @@ public sealed partial class MainWindow
     // El editor de huesos, pegado a la derecha de la ventana principal. Cada cambio se ve al momento
     // (se manda a C+ como perfil temporal, a lo sumo cada 33 ms y al soltar).
     // Los huesos, dentro de la página de Customize+ (antes era una ventana aparte).
-    private enum BoneMode { Position, Rotation, Scale }
+    private enum BoneMode { Position, Rotation, Scale }   // mismo orden que BoneAttribute
     private BoneMode boneMode = BoneMode.Scale;
+    private BoneAttribute BoneAttr => (BoneAttribute)boneMode;
 
     // Los huesos, como en Customize+: modo (Position / Rotation / Scale), una tabla con X, Y, Z (y All para
     // escala) en columnas de color y el nombre del hueso a la derecha, agrupados por familia.
@@ -198,24 +199,38 @@ public sealed partial class MainWindow
             .OrderBy(g => BoneCatalog.IsEquipment(g.Key) || g.Key == BoneFamily.Other ? 1 : 0)
             .ThenBy(g => g.Key);
 
+        // Favoritos (la estrella) arriba de todo, además de en su familia.
+        var favorites = groups.SelectMany(g => g).Where(b => config.FavoriteBones.Contains(b.Code)).ToList();
+        if (favorites.Count > 0)
+        {
+            ImGui.SetNextItemOpen(true, ImGuiCond.FirstUseEver);
+            if (ImGui.CollapsingHeader($"Favorites ({favorites.Count})###famFavorites")) DrawBoneTable("Favorites", favorites);
+        }
+
         foreach (var group in groups)
         {
             var title = BoneCatalog.IsEquipment(group.Key) ? $"{group.Key} (gear)" : group.Key.ToString();
             if (boneSearch.Length > 0 || bonesOnlyChanged) ImGui.SetNextItemOpen(true, ImGuiCond.Always);
             if (!ImGui.CollapsingHeader($"{title} ({group.Count()})###fam{group.Key}")) continue;
-            var columns = boneMode == BoneMode.Scale ? 6 : 5;
-            if (!ImGui.BeginTable($"##boneTable{group.Key}", columns, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV))
-                continue;
-            ImGui.TableSetupColumn("actions", ImGuiTableColumnFlags.WidthFixed, ImGui.GetFrameHeight());
-            ImGui.TableSetupColumn("X", ImGuiTableColumnFlags.WidthStretch);
-            ImGui.TableSetupColumn("Y", ImGuiTableColumnFlags.WidthStretch);
-            ImGui.TableSetupColumn("Z", ImGuiTableColumnFlags.WidthStretch);
-            if (boneMode == BoneMode.Scale) ImGui.TableSetupColumn("All", ImGuiTableColumnFlags.WidthStretch);
-            ImGui.TableSetupColumn("Bone", ImGuiTableColumnFlags.WidthFixed, 150 * Scale);   // nombre a la derecha, como en Customize+
-            foreach (var bone in group) DrawBone(bone);
-            ImGui.EndTable();
+            DrawBoneTable(group.Key.ToString(), group);
         }
         ImGui.EndChild();
+    }
+
+    private void DrawBoneTable(string id, IEnumerable<BoneInfo> bones)
+    {
+        var columns = boneMode == BoneMode.Scale ? 6 : 5;
+        if (!ImGui.BeginTable($"##boneTable{id}", columns, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV))
+            return;
+        var style = ImGui.GetStyle();
+        ImGui.TableSetupColumn("actions", ImGuiTableColumnFlags.WidthFixed, ImGui.GetFrameHeight() * 4 + style.ItemSpacing.X * 3);
+        ImGui.TableSetupColumn("X", ImGuiTableColumnFlags.WidthStretch);
+        ImGui.TableSetupColumn("Y", ImGuiTableColumnFlags.WidthStretch);
+        ImGui.TableSetupColumn("Z", ImGuiTableColumnFlags.WidthStretch);
+        if (boneMode == BoneMode.Scale) ImGui.TableSetupColumn("All", ImGuiTableColumnFlags.WidthStretch);
+        ImGui.TableSetupColumn("Bone", ImGuiTableColumnFlags.WidthFixed, 150 * Scale);   // nombre a la derecha, como en Customize+
+        foreach (var bone in bones) DrawBone(bone);
+        ImGui.EndTable();
     }
 
     // Una fila: reiniciar, X, Y, Z (y All en escala) y el nombre del hueso.
@@ -233,7 +248,7 @@ public sealed partial class MainWindow
 
         ImGui.TableNextRow();
         ImGui.TableNextColumn();
-        DrawBoneReset(bone.Code, changed, boneMirror);
+        DrawBoneActions(bone, value);
 
         var edited = false;
         var x = vector.X; var y = vector.Y; var z = vector.Z;
@@ -282,6 +297,61 @@ public sealed partial class MainWindow
         ImGui.PopStyleColor(3);
         return edited;
     }
+    // Los cuatro botones de Customize+, para el modo elegido (posición, rotación o escala):
+    // a neutro, a como estaba, propagar a los hijos y favorito.
+    private void DrawBoneActions(BoneInfo bone, BoneTransform value)
+    {
+        var attribute = BoneAttr;
+        var what = boneMode.ToString().ToLowerInvariant();
+        var neutral = value.WithAttribute(attribute, BoneTransform.Identity);
+        var original = value.WithAttribute(attribute, dresser.OriginalBone(bone.Code));
+
+        ImGui.BeginDisabled(neutral == value);
+        if (ImGuiComponents.IconButton("##default", FontAwesomeIcon.Recycle))
+        {
+            pendingBone = null;
+            QueueBone(bone.Code, neutral, boneMirror);
+        }
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip($"Reset {bone.DisplayName} to the default {what}.");
+
+        ImGui.SameLine();
+        ImGui.BeginDisabled(original == value);
+        if (ImGuiComponents.IconButton("##revert", FontAwesomeIcon.ArrowCircleLeft))
+        {
+            pendingBone = null;
+            QueueBone(bone.Code, original, boneMirror);
+        }
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip($"Revert the {what} of {bone.DisplayName} to how it was before your changes.");
+
+        ImGui.SameLine();
+        var propagates = dresser.BonePropagates(bone.Code, attribute);
+        if (propagates) ImGui.PushStyleColor(ImGuiCol.Text, Theme.Lilac);
+        var clicked = ImGuiComponents.IconButton("##propagate", FontAwesomeIcon.Link);
+        if (propagates) ImGui.PopStyleColor();
+        if (clicked && TargetIndex() is { } index)
+        {
+            if (pendingBone is not null) FlushBone(index, force: true);
+            Report(dresser.SetBonePropagate(index, bone.Code, attribute, !propagates, boneMirror));
+        }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(propagates ? $"The {what} of {bone.DisplayName} also changes its child bones. Click to stop."
+                                        : $"Make the {what} of {bone.DisplayName} also change its child bones.");
+
+        ImGui.SameLine();
+        var favorite = config.FavoriteBones.Contains(bone.Code);
+        if (favorite) ImGui.PushStyleColor(ImGuiCol.Text, Theme.Warn);
+        var starred = ImGuiComponents.IconButton("##favorite", FontAwesomeIcon.Star);
+        if (favorite) ImGui.PopStyleColor();
+        if (starred)
+        {
+            if (!config.FavoriteBones.Remove(bone.Code)) config.FavoriteBones.Add(bone.Code);
+            saveConfig();
+        }
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(favorite ? "Remove from Favorites." : "Add to Favorites (shown at the top).");
+    }
+
     private void DrawBoneReset(string bone, bool changed, bool mirror)
     {
         ImGui.BeginDisabled(!changed);

@@ -116,6 +116,22 @@ public sealed class RemoteDresser(PartnerLink link, CustomizePlusIpc customizePl
 
     public bool IsBoneChanged(string bone) => body?.IsChanged(bone) ?? false;
 
+    public BoneTransform OriginalBone(string bone) => (body ?? BodyEdit.FromProfile(link.PartnerLook.Body)).Original(bone);
+
+    public bool BonePropagates(string bone, BoneAttribute attribute) =>
+        (body ?? BodyEdit.FromProfile(link.PartnerLook.Body)).Propagates(bone, attribute);
+
+    public ActionResult SetBonePropagate(int objectIndex, string bone, BoneAttribute attribute, bool on, bool mirror)
+    {
+        if (body is null)
+        {
+            partnerBase ??= link.PartnerLook.Body;
+            body = BodyEdit.FromProfile(partnerBase);
+        }
+        body.SetPropagate(bone, attribute, on, mirror);
+        return SendBody();
+    }
+
     public ActionResult ResetBody()
     {
         ForgetBody();

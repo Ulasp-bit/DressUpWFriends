@@ -39,6 +39,10 @@ public interface IDresser
     ActionResult SetBone(int objectIndex, string bone, BoneTransform value, bool mirror);
     ActionResult ResetBone(int objectIndex, string bone, bool mirror);
     BoneTransform GetBone(string bone);
+    // Como estaba el hueso antes de los cambios, y la cadena de C+ (propagar a los hijos).
+    BoneTransform OriginalBone(string bone);
+    bool BonePropagates(string bone, BoneAttribute attribute);
+    ActionResult SetBonePropagate(int objectIndex, string bone, BoneAttribute attribute, bool on, bool mirror);
     bool IsBoneChanged(string bone);
     ActionResult ResetBody();
 }

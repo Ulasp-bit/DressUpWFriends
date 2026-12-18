@@ -4,10 +4,21 @@ using Newtonsoft.Json.Linq;
 
 namespace DressUpWFriends.Plugin.Dressing;
 
+// Lo que se edita de un hueso (los modos del editor de Customize+).
+public enum BoneAttribute { Position, Rotation, Scale }
+
 // Posición, rotación (grados) y escala de un hueso, como en el editor de Customize+.
 public readonly record struct BoneTransform(Vector3 Translation, Vector3 Rotation, Vector3 Scaling)
 {
     public static readonly BoneTransform Identity = new(Vector3.Zero, Vector3.Zero, Vector3.One);
+
+    // Este hueso con una sola parte (posición, rotación o escala) tomada de otro.
+    public BoneTransform WithAttribute(BoneAttribute attribute, BoneTransform from) => attribute switch
+    {
+        BoneAttribute.Position => this with { Translation = from.Translation },
+        BoneAttribute.Rotation => this with { Rotation = from.Rotation },
+        _ => this with { Scaling = from.Scaling },
+    };
 
     // El mismo cambio para el hueso del otro lado (igual que la "reflexión estándar" de C+).
     public BoneTransform Reflected() => new(
@@ -47,6 +58,39 @@ public sealed class BodyEdit
 
     public BoneTransform Get(string bone) => Read(bones.GetValueOrDefault(bone));
 
+    // El hueso como estaba antes de cualquier cambio (en el perfil base).
+    public BoneTransform Original(string bone) => Read(original.GetValueOrDefault(bone));
+
+    // ¿El cambio de esa parte se aplica también a los huesos hijos? (el botón de cadena de C+)
+    public bool Propagates(string bone, BoneAttribute attribute) => ReadPropagate(bones.GetValueOrDefault(bone), attribute);
+
+    public void SetPropagate(string bone, BoneAttribute attribute, bool on, bool mirror)
+    {
+        WritePropagate(bone, attribute, on);
+        if (mirror && BoneCatalog.Get(bone).Mirror is { } other) WritePropagate(other, attribute, on);
+    }
+
+    private void WritePropagate(string bone, BoneAttribute attribute, bool on)
+    {
+        if (!bones.TryGetValue(bone, out var json))
+        {
+            if (!on) return;
+            Write(bone, Get(bone));
+            json = bones[bone];
+        }
+        json[PropagateField(attribute)] = on;
+    }
+
+    private static string PropagateField(BoneAttribute attribute) => attribute switch
+    {
+        BoneAttribute.Position => "PropagateTranslation",
+        BoneAttribute.Rotation => "PropagateRotation",
+        _ => "PropagateScale",
+    };
+
+    private static bool ReadPropagate(JObject? bone, BoneAttribute attribute) =>
+        bone?[PropagateField(attribute)] is { Type: JTokenType.Boolean } value && value.Value<bool>();
+
     public void Set(string bone, BoneTransform value, bool mirror)
     {
         Write(bone, value);
@@ -60,7 +104,9 @@ public sealed class BodyEdit
         if (mirror && BoneCatalog.Get(bone).Mirror is { } other) ResetOne(other);
     }
 
-    public bool IsChanged(string bone) => Get(bone) != Read(original.GetValueOrDefault(bone));
+    public bool IsChanged(string bone) =>
+        Get(bone) != Original(bone)
+        || Enum.GetValues<BoneAttribute>().Any(a => Propagates(bone, a) != ReadPropagate(original.GetValueOrDefault(bone), a));
 
     public IEnumerable<string> ChangedBones => bones.Keys.Union(original.Keys).Where(IsChanged);
 
