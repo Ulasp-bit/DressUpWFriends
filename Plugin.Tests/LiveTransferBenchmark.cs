@@ -34,9 +34,13 @@ public class LiveTransferBenchmark(ITestOutputHelper output)
             Directory.CreateDirectory(modDir);
             var map = new List<string>();
             long total = 0;
-            for (var i = 0; i < 128; i++)
+            // DUWF_BENCH_FILES y DUWF_BENCH_MB: archivos grandes, como las texturas de un mod de ropa.
+            var count = int.TryParse(Environment.GetEnvironmentVariable("DUWF_BENCH_FILES"), out var c) ? c : 128;
+            var bigMb = int.TryParse(Environment.GetEnvironmentVariable("DUWF_BENCH_MB"), out var b) ? b : 0;
+            for (var i = 0; i < count; i++)
             {
-                var size = i < 120 ? RandomNumberGenerator.GetInt32(20, 120) * 1024 : RandomNumberGenerator.GetInt32(1024, 3072) * 1024;
+                var size = bigMb > 0 ? RandomNumberGenerator.GetInt32(bigMb / 2 * 1024, bigMb * 1024) * 1024
+                    : i < 120 ? RandomNumberGenerator.GetInt32(20, 120) * 1024 : RandomNumberGenerator.GetInt32(1024, 3072) * 1024;
                 total += size;
                 await File.WriteAllBytesAsync(Path.Combine(modDir, $"f{i}.tex"), RandomNumberGenerator.GetBytes(size));
                 map.Add($"\"chara/f{i}.tex\":\"f{i}.tex\"");
@@ -52,7 +56,7 @@ public class LiveTransferBenchmark(ITestOutputHelper output)
 
             var watch = Stopwatch.StartNew();
             guestFiles.Request(guestStore.Missing(pack));
-            while (guestStore.Redirections(pack) is null && errors.Count == 0 && watch.Elapsed < TimeSpan.FromMinutes(5))
+            while (guestStore.Redirections(pack) is null && errors.Count == 0 && watch.Elapsed < TimeSpan.FromMinutes(15))
             {
                 foreach (var (s, f) in new[] { (host, hostFiles), (guest, guestFiles) })
                     while (s.TryReceive(out var m))

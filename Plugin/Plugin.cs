@@ -128,7 +128,7 @@ public sealed class Plugin : IDalamudPlugin
         [penumbra.Check(), glamourer.Check(), customizePlus.Check()];
 
     // Índice del personaje propio en la tabla de objetos del juego (null si no hay sesión).
-    private static int? LocalPlayerIndex() => Objects.LocalPlayer?.ObjectIndex;
+    private static int? LocalPlayerIndex() => Framework.IsInFrameworkUpdateThread ? Objects.LocalPlayer?.ObjectIndex : null;
 
     private void ToggleMainWindow() => mainWindow.Toggle();
     private void ToggleSettings() => settingsWindow.Toggle();
@@ -157,8 +157,9 @@ public sealed class Plugin : IDalamudPlugin
     }
 
     // Tu personaje (solo en tu PC: el nombre nunca se manda, solo una etiqueta cifrada de la sesión).
+    // Fuera del hilo del juego (p. ej. al descargar el plugin) no se puede leer: se toma como "no hay".
     private static NearbyPlayer? LocalPlayer() =>
-        Objects.LocalPlayer is { } me ? ToNearby(me) : null;
+        Framework.IsInFrameworkUpdateThread && Objects.LocalPlayer is { } me ? ToNearby(me) : null;
 
     private static IEnumerable<NearbyPlayer> NearbyPlayers()
     {
@@ -179,15 +180,46 @@ public sealed class Plugin : IDalamudPlugin
         temporaryMods.RemoveAll(); // los mods de tu pareja que no guardaste
     }
 
+    // Corre la acción en el hilo del juego y espera un poco. Si el juego ya no avanza (se está cerrando),
+    // se corre aquí mismo: lo que necesita al personaje simplemente se salta.
+    private static void OnGameThread(Action action)
+    {
+        var started = 0;
+        void Once()
+        {
+            if (Interlocked.Exchange(ref started, 1) == 0) action();
+        }
+        if (Framework.IsInFrameworkUpdateThread)
+        {
+            Once();
+            return;
+        }
+        try
+        {
+            if (Framework.RunOnFrameworkThread(Once).Wait(TimeSpan.FromSeconds(3))) return;
+        }
+        catch (Exception e)
+        {
+            Log.Warning(e, "Cleaning up on the game thread failed.");
+        }
+        try { Once(); }
+        catch (Exception e) { Log.Warning(e, "Could not clean up everything."); }
+    }
+
     public void Dispose()
     {
         Framework.Update -= OnFrameworkUpdate;
         transferNotifications.Dispose();
-        link.Dispose();
-        mainWindow.Shutdown();
-        // Sin esto, los mods activados temporalmente seguirían activos hasta reiniciar el juego.
-        dresser.Cleanup();
-        temporaryMods.RemoveAll();
+        // Dalamud descarga el plugin fuera del hilo del juego: salir de la sesión (y volver a tu look)
+        // necesita leer a tu personaje, así que se hace en el hilo del juego si se puede.
+        OnGameThread(() =>
+        {
+            link.Dispose();
+            mainWindow.Shutdown();
+            // Sin esto, los mods activados temporalmente seguirían activos hasta reiniciar el juego.
+            dresser.Cleanup();
+            temporaryMods.RemoveAll();
+        });
         ClientState.Logout -= OnLogout;
         Commands.RemoveHandler(Command);
         PluginInterface.UiBuilder.OpenConfigUi -= ToggleSettings;

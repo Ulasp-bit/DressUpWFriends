@@ -38,7 +38,9 @@ public sealed class FileTransfers : IDisposable
     private readonly ConcurrentDictionary<string, TaskCompletionSource<string>> accepted = new();
 
     private long receivedBytes;
-    private long requestedBytes;
+    // Lo que ya llegó completo (sin cifrar). El límite cuenta esto más lo que falta por llegar: un
+    // archivo que falla y se vuelve a pedir no se cuenta dos veces.
+    private long committedBytes;
 
     // Ya se pidió el máximo de la sesión: no se piden más archivos.
     public bool LimitReached { get; private set; }
@@ -69,20 +71,19 @@ public sealed class FileTransfers : IDisposable
     public void Request(IEnumerable<(string Hash, long Size, string Extension)> files)
     {
         var fresh = new List<(string Hash, long Size)>();
+        var used = Interlocked.Read(ref committedBytes) + wanted.Values.Sum(w => w.Size);
         foreach (var (hash, size, extension) in files)
         {
             if (store.Has(hash) || requested.ContainsKey(hash)) continue;
-            if (requestedBytes + size > MaxSessionBytes)
+            var counted = wanted.ContainsKey(hash); // ya se esperaba (falló y se vuelve a pedir)
+            if (!counted && used + size > MaxSessionBytes)
             {
                 LimitReached = true;
                 continue;
             }
+            if (!counted) used += size;
             wanted[hash] = (size, extension);
-            if (requested.TryAdd(hash, 0))
-            {
-                requestedBytes += size;
-                fresh.Add((hash, size));
-            }
+            if (requested.TryAdd(hash, 0)) fresh.Add((hash, size));
         }
         foreach (var chunk in fresh.Chunk(MaxPerRequest))
             _ = Run(() => sendSecure("need", new JObject { ["files"] = new JArray(chunk.Select(f => f.Hash)) }), "Could not ask for files.");
@@ -144,10 +145,10 @@ public sealed class FileTransfers : IDisposable
             _ = Run(() => blobs.DeclineBlobAsync(transferId), "Could not decline a file.");
             return;
         }
-        _ = Download(transferId, file.Hash, file.Key, size, want.Extension);
+        _ = Download(transferId, file.Hash, file.Key, size, want.Size, want.Extension);
     }
 
-    private async Task Download(string transferId, string hash, byte[] key, long size, string extension)
+    private async Task Download(string transferId, string hash, byte[] key, long size, long plainSize, string extension)
     {
         var part = store.NewPartFile();
         var success = false;
@@ -163,6 +164,7 @@ public sealed class FileTransfers : IDisposable
 
             if (got != hash) throw new CryptographicException("The file did not match its hash.");
             store.Commit(part, hash, extension);
+            Interlocked.Add(ref committedBytes, plainSize);
             wanted.TryRemove(hash, out _);
             success = true;
             FileArrived?.Invoke();
