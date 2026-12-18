@@ -162,7 +162,10 @@ public sealed partial class MainWindow
         ImGui.SameLine();
         if (DrawDyeCombo("Dye 2", data.Dyes, ref dye2, enabled: dyeCount >= 2) && currentItem is not null)
             ChangeVanillaDye(index, currentWorn.ItemId);
-        ImGui.SameLine();
+        // A la derecha, alineado con Equip.
+        var advancedLabel = advancedDyes ? "Advanced dyes <<" : "Advanced dyes >>";
+        var advancedWidth = ImGui.CalcTextSize(advancedLabel).X + ImGui.GetStyle().FramePadding.X * 2;
+        ImGui.SameLine(Math.Max(ImGui.GetCursorPosX(), ImGui.GetContentRegionMax().X - advancedWidth));
         var wasOpen = advancedDyes;
         if (wasOpen) ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetColorU32(ImGuiCol.ButtonActive));
         if (ImGui.Button(advancedDyes ? "Advanced dyes <<" : "Advanced dyes >>")) advancedDyes = !advancedDyes;

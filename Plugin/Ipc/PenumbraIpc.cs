@@ -1,3 +1,4 @@
+using DressUpWFriends.Plugin.Mods;
 using System.Reflection;
 using Dalamud.Plugin;
 using Newtonsoft.Json.Linq;
@@ -29,6 +30,7 @@ public sealed class PenumbraIpc(IDalamudPluginInterface pi)
     private readonly GetChangedItemAdapterList getChangedItems = new(pi);
     private readonly GetCollectionForObject getCollectionForObject = new(pi);
     private readonly GetCurrentModSettings getCurrentModSettings = new(pi);
+    private readonly GetAllModSettings getAllModSettings = new(pi);
     private readonly GetAvailableModSettings getAvailableModSettings = new(pi);
     private readonly SetTemporaryModSettingsPlayer setTemporaryModSettings = new(pi);
     private readonly RemoveAllTemporaryModSettings removeAllTemporaryModSettings = new(pi);
@@ -149,6 +151,23 @@ public sealed class PenumbraIpc(IDalamudPluginInterface pi)
         var current = valid ? CurrentOptions(collection.Id, modDirectory).Options : [];
         return new ModOptionSelection(groups, current);
     }
+
+    // Los mods activos en la colección del personaje, con los temporales (de Glamourer y los nuestros).
+    // null si no se pudo leer.
+    public Dictionary<string, EnabledMod>? EnabledMods(int objectIndex)
+    {
+        var (valid, _, collection) = getCollectionForObject.Invoke(objectIndex);
+        if (!valid) return null;
+        var (ec, all) = getAllModSettings.Invoke(collection.Id, false, false, Key);
+        if (ec != PenumbraApiEc.Success || all is null) return null;
+        return all.Where(m => m.Value.Item1)
+            .ToDictionary(m => m.Key, m => new EnabledMod(m.Value.Item2,
+                m.Value.Item3.ToDictionary(g => g.Key, g => (IReadOnlyList<string>)g.Value)));
+    }
+
+    // Vuelve a activar (temporalmente, como nuestro) un mod que estaba activo antes. Devuelve la colección.
+    public (PenumbraApiEc Result, Guid Collection) Reenable(int objectIndex, string modDirectory, EnabledMod mod) =>
+        EnableTemporarily(objectIndex, modDirectory, mod.Settings, mod.Priority);
 
     // Prioridad con la que activamos los mods (para mostrarla en la ventana).
     public static int TemporaryPriority => Priority;

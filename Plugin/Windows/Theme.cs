@@ -140,9 +140,9 @@ public static class Theme
 
     // Interruptor de dos mitades en una sola pastilla redonda, con una línea en medio; la mitad elegida
     // va en violeta. Se dibuja a mano para que las dos mitades queden exactamente a la misma altura.
-    public static void Segmented(string id, ref bool second, string firstLabel, string secondLabel)
+    public static void Segmented(string id, ref bool second, string firstLabel, string secondLabel, float height = 0)
     {
-        var height = ImGui.GetFrameHeight();
+        if (height <= 0) height = ImGui.GetFrameHeight();
         var half = SegmentedWidth(firstLabel, secondLabel) / 2;
         var start = ImGui.GetCursorScreenPos();
         var draw = ImGui.GetWindowDrawList();

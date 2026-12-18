@@ -50,9 +50,9 @@ public sealed partial class MainWindow
         if (showTarget)
         {
             ImGui.SameLine(navEnd + Math.Max(spacing, (chipsX - navEnd - pillWidth) / 2));
-            ImGui.SetCursorPosY(chipY);
+            ImGui.SetCursorPosY(topY);   // misma altura que los botones de página
             var partner = dressPartner;
-            Theme.Segmented("##target", ref partner, "Yourself", "Partner");
+            Theme.Segmented("##target", ref partner, "Yourself", "Partner", NavHeight);
             if (partner != dressPartner) SetTarget(partner);
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip($"Who you are dressing.\nYour partner allows you to change: {UiText.Allows(link.PartnerAllows)}.");

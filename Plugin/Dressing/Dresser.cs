@@ -90,7 +90,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
 
     public ActionResult Dress(int objectIndex, EquipSlot slot, ulong itemId, byte dye1, byte dye2)
     {
-        if (!snapshot.BeforeChange(() => glamourer.CaptureState(objectIndex)))
+        if (!Before(objectIndex))
             return new ActionResult("Could not save your current look, so nothing was changed.", true);
 
         var ec = glamourer.Dress(objectIndex, slot, itemId, dye1, dye2);
@@ -109,7 +109,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
     public ActionResult DressWithMod(int objectIndex, EquipSlot slot, ModRef mod, ulong itemId, byte dye1, byte dye2,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? options)
     {
-        if (!snapshot.BeforeChange(() => glamourer.CaptureState(objectIndex)))
+        if (!Before(objectIndex))
             return new ActionResult("Could not save your current look, so nothing was changed.", true);
 
         if (EnableMod(objectIndex, mod, options) is { } error) return error;
@@ -127,7 +127,8 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         // Primero quitamos nuestros tintes avanzados; luego la foto vuelve a poner los que ya tenías.
         var hadDyes = RevertTouchedRows(objectIndex);
         var restored = snapshot.Restore(state => glamourer.RestoreState(objectIndex, state) == GlamourerApiEc.Success);
-        if (hadMods) penumbra.Redraw(objectIndex);
+        var hadLost = restored == RestoreResult.Restored && RestoreLostMods(objectIndex);
+        if (hadMods || hadLost) penumbra.Redraw(objectIndex);
 
         return restored switch
         {
@@ -143,6 +144,13 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
     {
         ResetBodyProfile();
         RemoveTemporaryMods();
+        foreach (var collection in restoredIn)
+        {
+            try { penumbra.RemoveOurTemporaryMods(collection); }
+            catch (Exception) { }
+        }
+        restoredIn.Clear();
+        modsBefore = null;
         touchedRows.Clear();
         dyedOn.Clear();
         snapshot.Forget();
@@ -154,7 +162,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
 
     public ActionResult ChangeModOptions(int objectIndex, ModRef mod, IReadOnlyDictionary<string, IReadOnlyList<string>> options)
     {
-        if (!snapshot.BeforeChange(() => glamourer.CaptureState(objectIndex)))
+        if (!Before(objectIndex))
             return new ActionResult("Could not save your current look, so nothing was changed.", true);
         if (EnableMod(objectIndex, mod, options) is { } error) return error;
         penumbra.Redraw(objectIndex);
@@ -165,7 +173,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
     public ActionResult SetAdvancedDyes(int objectIndex, IReadOnlyDictionary<MaterialRow, RowValues> rows, bool legacy)
     {
         if (rows.Count == 0) return new ActionResult("Nothing to change.", false);
-        if (!snapshot.BeforeChange(() => glamourer.CaptureState(objectIndex)))
+        if (!Before(objectIndex))
             return new ActionResult("Could not save your current look, so nothing was changed.", true);
 
         var ec = glamourer.ApplyMaterials(objectIndex, AdvancedDyeJson.Apply(rows, legacy));
@@ -188,7 +196,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
     public ActionResult ResetAdvancedDyes(int objectIndex, IReadOnlyCollection<MaterialRow> rows)
     {
         if (rows.Count == 0) return new ActionResult("Nothing to reset.", false);
-        if (!snapshot.BeforeChange(() => glamourer.CaptureState(objectIndex)))
+        if (!Before(objectIndex))
             return new ActionResult("Could not save your current look, so nothing was changed.", true);
 
         var ec = glamourer.ApplyMaterials(objectIndex, AdvancedDyeJson.Revert(rows));
@@ -349,6 +357,49 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         touchedRows.Clear();
         dyedOn.Clear();
         return true;
+    }
+
+    // Mods activos antes del primer cambio (para devolverlos al revertir) y colecciones donde los devolvimos.
+    private Dictionary<string, EnabledMod>? modsBefore;
+    private readonly HashSet<Guid> restoredIn = [];
+
+    // Antes de cada cambio: la primera vez se guarda el look de Glamourer y qué mods estaban activos.
+    private bool Before(int objectIndex)
+    {
+        var first = !snapshot.HasChanges;
+        if (!snapshot.BeforeChange(() => glamourer.CaptureState(objectIndex))) return false;
+        if (first)
+        {
+            try { modsBefore = penumbra.EnabledMods(objectIndex); }
+            catch (Exception) { modsBefore = null; }
+        }
+        return true;
+    }
+
+    // Si alguien cambió el glamour en Glamourer durante la sesión, Glamourer quitó los mods que había
+    // puesto con el look de antes; al revertir, se vuelven a activar igual que estaban.
+    private bool RestoreLostMods(int objectIndex)
+    {
+        var before = modsBefore;
+        modsBefore = null;
+        if (before is null) return false;
+        Dictionary<string, EnabledMod>? now;
+        try { now = penumbra.EnabledMods(objectIndex); }
+        catch (Exception) { return false; }
+        if (now is null) return false;
+        var any = false;
+        foreach (var (directory, mod) in ModRestore.Lost(before, now))
+        {
+            try
+            {
+                var (ec, collection) = penumbra.Reenable(objectIndex, directory, mod);
+                if (ec is not (PenumbraApiEc.Success or PenumbraApiEc.NothingChanged)) continue;
+                restoredIn.Add(collection);
+                any = true;
+            }
+            catch (Exception) { }
+        }
+        return any;
     }
 
     private bool RemoveTemporaryMods()

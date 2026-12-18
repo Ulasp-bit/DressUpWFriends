@@ -33,7 +33,7 @@ public sealed class TransferNotifications : IDisposable
         var scale = ImGuiHelpers.GlobalScale;
         var viewport = ImGui.GetMainViewport();
         var margin = 16 * scale;
-        var y = viewport.WorkPos.Y + 90 * scale; // debajo de la barra de arriba del juego
+        var y = viewport.WorkPos.Y + 8 * scale;
         var pushed = Theme.Push();
         try
         {
