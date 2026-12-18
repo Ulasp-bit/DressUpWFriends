@@ -208,7 +208,14 @@ public sealed partial class MainWindow : Window
     }
 
     // Al cambiar de clase, el juego tarda un momento en poner el equipo nuevo: se lee medio segundo después.
+    // También cuando Glamourer termina de cambiarte (por ejemplo, la automatización que llega después).
     private DateTime? refreshAfterClassChange;
+
+    public void GlamourChanged()
+    {
+        var soon = DateTime.UtcNow.AddMilliseconds(100);
+        if (refreshAfterClassChange is not { } due || due < soon) refreshAfterClassChange = soon;
+    }
 
     public void ClassJobChanged()
     {

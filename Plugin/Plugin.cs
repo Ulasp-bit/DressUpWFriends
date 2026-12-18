@@ -33,6 +33,8 @@ public sealed class Plugin : IDalamudPlugin
 
     private readonly PenumbraIpc penumbra;
     private readonly GlamourerIpc glamourer;
+    // Glamourer avisa cuando termina de cambiar a alguien (automatización, diseño, set de equipo...).
+    private Glamourer.Api.Helpers.EventSubscriber<nint, Glamourer.Api.Enums.StateFinalizationType>? glamourFinalized;
     private readonly CustomizePlusIpc customizePlus;
     private readonly Dresser dresser;
     private readonly Configuration config;
@@ -86,6 +88,7 @@ public sealed class Plugin : IDalamudPlugin
 
         mainWindow = new MainWindow(CheckDependencies, glamourer, penumbra, customizePlus, dresser, link, new RemoteDresser(link, customizePlus), () => catalogs, () => modCatalog, ReloadMods, LocalPlayerIndex,
             idx => Objects[idx]?.Address ?? 0, new LookSaver(glamourer, penumbra, dresser, temporaryMods), Log, Textures, ToggleSettings, config, cache);
+        glamourFinalized = Glamourer.Api.IpcSubscribers.StateFinalized.Subscriber(PluginInterface, OnGlamourFinalized);
         windows.AddWindow(mainWindow);
         // El tema se llamaba "Morado Cyberpunk": quien lo tenía guardado sigue con el mismo.
         if (config.ThemeName == "Morado Cyberpunk") config.ThemeName = ThemePresets.Default.Name;
@@ -149,6 +152,14 @@ public sealed class Plugin : IDalamudPlugin
     {
         dresser.ClassChanged();
         mainWindow.ClassJobChanged();
+    }
+
+    // Glamourer terminó de cambiar a alguien: si eres tú, la ventana vuelve a leer tu equipo (por ejemplo,
+    // la automatización que pone tu glamour después de cambiar de clase).
+    private void OnGlamourFinalized(nint address, Glamourer.Api.Enums.StateFinalizationType _)
+    {
+        if (Framework.IsInFrameworkUpdateThread && Objects.LocalPlayer is { } me && me.Address != address) return;
+        mainWindow.GlamourChanged();
     }
 
     private void OnFrameworkUpdate(IFramework _)
@@ -245,6 +256,7 @@ public sealed class Plugin : IDalamudPlugin
         });
         ClientState.Logout -= OnLogout;
         ClientState.ClassJobChanged -= OnClassJobChanged;
+        glamourFinalized?.Dispose();
         Commands.RemoveHandler(Command);
         PluginInterface.UiBuilder.OpenConfigUi -= ToggleSettings;
         PluginInterface.UiBuilder.OpenMainUi -= ToggleMainWindow;
