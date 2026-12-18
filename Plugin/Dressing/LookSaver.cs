@@ -39,7 +39,7 @@ public sealed class LookSaver(GlamourerIpc glamourer, PenumbraIpc penumbra, Dres
     private List<(string Directory, string Name, IReadOnlyDictionary<string, IReadOnlyList<string>> Options, int Priority)> WornMods(int objectIndex)
     {
         var result = new List<(string, string, IReadOnlyDictionary<string, IReadOnlyList<string>>, int)>();
-        foreach (var (mod, options) in dresser.OwnMods)
+        foreach (var (mod, options) in dresser.LookMods)
         {
             IReadOnlyDictionary<string, IReadOnlyList<string>> chosen;
             try { chosen = options ?? penumbra.GetOptions(objectIndex, mod.Directory)?.ToSettings() ?? new Dictionary<string, IReadOnlyList<string>>(); }

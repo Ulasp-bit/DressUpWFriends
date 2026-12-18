@@ -28,6 +28,10 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
 
     public IReadOnlyCollection<(ModRef Mod, IReadOnlyDictionary<string, IReadOnlyList<string>>? Options)> OwnMods => ownMods.Values;
 
+    // Los mods que forman parte del look ahora (para "Save look"): sin los que ya reemplazaste.
+    public IReadOnlyList<(ModRef Mod, IReadOnlyDictionary<string, IReadOnlyList<string>>? Options)> LookMods =>
+        ownMods.Values.Where(m => !slotMods.IsReplaced(m.Mod.Directory)).ToList();
+
     // Prioridad de cada mod que activamos. Empiezan todos igual; cuando el jugador elige cuál se ve en un
     // choque, ese sube por encima de los demás.
     private readonly Dictionary<string, int> priorities = [];
@@ -44,7 +48,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         if (!ownMods.Remove(modDirectory)) return;
         activeMods.Remove(modDirectory);
         priorities.Remove(modDirectory);
-        foreach (var slot in modBySlot.Where(m => m.Value == modDirectory).Select(m => m.Key).ToList()) modBySlot.Remove(slot);
+        slotMods.Drop(modDirectory);
         try { penumbra.RemoveOurTemporaryMod(objectIndex, modDirectory); }
         catch (Exception) { /* Penumbra descargado: sus ajustes temporales ya no existen. */ }
     }
@@ -105,7 +109,9 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
             return new ActionResult("Could not save your current look, so nothing was changed.", true);
 
         var ec = glamourer.Dress(objectIndex, slot, itemId, dye1, dye2);
-        return new ActionResult(GlamourerIpc.Describe(ec), ec is not (GlamourerApiEc.Success or GlamourerApiEc.NothingDone));
+        var ok = ec is GlamourerApiEc.Success or GlamourerApiEc.NothingDone;
+        if (ok) slotMods.Dressed(slot, itemId);
+        return new ActionResult(GlamourerIpc.Describe(ec), !ok);
     }
 
     public ActionResult Dye(int objectIndex, EquipSlot slot, ulong itemId, byte dye1, byte dye2) =>
@@ -126,14 +132,14 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         if (EnableMod(objectIndex, mod, options) is { } error) return error;
 
         var result = Dress(objectIndex, slot, itemId, dye1, dye2);
-        if (!result.IsError) modBySlot[slot] = mod.Directory;
+        if (!result.IsError) slotMods.Put(slot, mod.Directory, itemId);
         // Si la prenda ya estaba puesta, Glamourer no redibuja: hay que hacerlo para cargar los archivos del mod.
         penumbra.Redraw(objectIndex);
         return result.IsError ? result : new ActionResult($"Wearing it with \"{mod.Name}\".", false);
     }
 
-    // Qué mod se puso con cada pieza (para dejar de usarlo si esa pieza se revierte).
-    private readonly Dictionary<EquipSlot, string> modBySlot = [];
+    // Qué mod se puso con cada pieza (para dejar de usarlo si esa pieza se revierte, y para guardar el look).
+    private readonly SlotMods slotMods = new();
 
     // Vuelve una sola pieza a como estaba antes del primer cambio: la prenda, sus tintes, sus tintes
     // avanzados y, si se puso con un mod que ninguna otra pieza usa, deja de usar ese mod.
@@ -161,12 +167,12 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         var theirs = AdvancedDyeJson.Read(state).Where(r => r.Key.Slot == slot).ToDictionary(r => r.Key, r => r.Value);
         if (theirs.Count > 0) glamourer.ApplyMaterials(objectIndex, AdvancedDyeJson.Apply(theirs));
 
-        if (SlotRevert.ModToDrop(modBySlot, slot) is { } mod)
+        if (slotMods.ModToDrop(slot) is { } mod)
         {
             DropMod(objectIndex, mod);
             penumbra.Redraw(objectIndex);
         }
-        modBySlot.Remove(slot);
+        slotMods.Remove(slot);
 
         if (ec is not (GlamourerApiEc.Success or GlamourerApiEc.NothingDone)) return new ActionResult(GlamourerIpc.Describe(ec), true);
         return new ActionResult($"{slot.DisplayName()} is back to how it was.", false);
@@ -491,7 +497,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         activeMods.Clear();
         ownMods.Clear();
         priorities.Clear();
-        modBySlot.Clear();
+        slotMods.Clear();
         return true;
     }
 }
