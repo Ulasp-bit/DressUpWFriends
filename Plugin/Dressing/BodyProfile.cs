@@ -79,6 +79,14 @@ public static class BodyProfile
         return profile.ToString(Formatting.None);
     }
 
+    // ¿El perfil cambia el tamaño del personaje entero? (raíz con escala distinta de 1, como lo mide C+).
+    // C+ pone ese tamaño en el modelo y no lo devuelve al quitar el perfil: entonces hay que redibujar.
+    public static bool ScalesWholeBody(string? profileJson)
+    {
+        if (Parse(profileJson)["Bones"]?[RootBone]?["Scaling"] is not JObject s) return false;
+        return new[] { "X", "Y", "Z" }.Select(axis => Read(s, axis)).Any(v => v != 0 && v != 1);
+    }
+
     private static JObject Parse(string? json)
     {
         JObject? profile = null;

@@ -100,4 +100,25 @@ public class BodyProfileTests
     [InlineData(float.NaN, 1f)]
     public void Scale_that_shows_as_100_percent_is_exactly_normal(float input, float expected) =>
         Assert.Equal(expected, BodyProfile.ClampScale(input));
+
+    // C+ cambia el tamaño del personaje entero solo mientras la raíz está escalada, y no lo devuelve
+    // al quitarla: hay que saber cuándo un perfil lo escala para redibujar al personaje después.
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("""{"Bones":{}}""", false)]
+    [InlineData("""{"Bones":{"n_root":{"Scaling":{"X":1,"Y":1,"Z":1}}}}""", false)]
+    [InlineData("""{"Bones":{"n_root":{"Scaling":{"X":0,"Y":0,"Z":0}}}}""", false)]
+    [InlineData("""{"Bones":{"n_root":{"Scaling":{"X":1.2,"Y":1.2,"Z":1.2}}}}""", true)]
+    [InlineData("""{"Bones":{"n_root":{"Scaling":{"X":1,"Y":0.9,"Z":1}}}}""", true)]
+    [InlineData("""{"Bones":{"j_kosi":{"Scaling":{"X":2,"Y":2,"Z":2}}}}""", false)]
+    [InlineData("not json", false)]
+    public void Knows_when_a_profile_changes_the_whole_body_size(string? json, bool expected) =>
+        Assert.Equal(expected, BodyProfile.ScalesWholeBody(json));
+
+    [Fact]
+    public void Overall_size_other_than_100_percent_scales_the_whole_body()
+    {
+        Assert.True(BodyProfile.ScalesWholeBody(BodyProfile.WithOverallScale(null, 1.3f)));
+        Assert.False(BodyProfile.ScalesWholeBody(BodyProfile.WithOverallScale(null, 1f)));
+    }
 }

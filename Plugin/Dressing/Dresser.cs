@@ -88,6 +88,8 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
     private int? bodyIndex;
     // Id del perfil temporal que pusimos en C+: se borra por id (borrar "por personaje" no siempre lo quita).
     private Guid? bodyProfileTempId;
+    // ¿Nuestro perfil cambió el tamaño general? C+ no lo devuelve al quitarlo: hay que redibujar.
+    private bool bodyScaled;
 
     // El perfil que tenía el personaje antes del primer cambio de cuerpo (null = ninguno).
     private string? bodyOriginal;
@@ -400,9 +402,13 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
             return new ActionResult("Back to your own body.", false);
         }
 
-        var (ec, id) = customizePlus.SetTemporaryProfileWithId(objectIndex, BodyProfile.WithOverallScale(body!.ToJson(), BodyScale));
+        var json = BodyProfile.WithOverallScale(body!.ToJson(), BodyScale);
+        var (ec, id) = customizePlus.SetTemporaryProfileWithId(objectIndex, json);
         if (ec != CustomizePlusIpc.Success) return new ActionResult(CustomizePlusIpc.Describe(ec), true);
         bodyIndex = objectIndex;
+        var scaled = BodyProfile.ScalesWholeBody(json);
+        if (bodyScaled && !scaled) RedrawForSize(objectIndex);
+        bodyScaled = scaled;
         // Al reemplazarlo, C+ puede darle otro id: se guarda el último.
         if (id is { } newId && newId != Guid.Empty) bodyProfileTempId = newId;
         return new ActionResult(message, false);
@@ -419,6 +425,16 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         }
         bodyProfileTempId = null;
         if (!removed) customizePlus.DeleteTemporaryProfile(objectIndex);
+        if (bodyScaled) RedrawForSize(objectIndex);
+        bodyScaled = false;
+    }
+
+    // C+ deja puesto el último tamaño general aunque ya no haya perfil que lo cambie; al redibujar,
+    // el personaje vuelve a su tamaño (y C+ vuelve a poner el perfil que le quede, si tiene).
+    private void RedrawForSize(int objectIndex)
+    {
+        try { penumbra.Redraw(objectIndex); }
+        catch (Exception) { /* sin Penumbra: se arregla solo al cambiar de zona */ }
     }
     private bool ResetBodyProfile()
     {

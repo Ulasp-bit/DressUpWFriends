@@ -73,6 +73,7 @@ public sealed class PartnerLink : IDisposable
     private (int Index, nint Address, string Name)? mirroredOn;
     private Guid? mirroredBody;
     private string? mirroredBodyJson;
+    private bool mirroredScaled; // el reflejo cambió el tamaño general (C+ no lo devuelve solo)
     private readonly Queue<(string Text, bool IsError)> results = new();
 
     // Mods con archivos (fase 3)
@@ -667,13 +668,22 @@ public sealed class PartnerLink : IDisposable
                 if (body != mirroredBodyJson || mirroredOn?.Address != p.Address)
                 {
                     var (code, id) = customizePlus.SetTemporaryProfileWithId(p.Index, body);
-                    if (code == CustomizePlusIpc.Success) (mirroredBody, mirroredBodyJson) = (id, body);
+                    if (code == CustomizePlusIpc.Success)
+                    {
+                        (mirroredBody, mirroredBodyJson) = (id, body);
+                        var scaled = BodyProfile.ScalesWholeBody(body);
+                        if (mirroredScaled && !scaled) RedrawPartner(p.Index);
+                        mirroredScaled = scaled;
+                    }
                 }
             }
             else if (mirroredBody is { } bodyId)
             {
-                customizePlus.DeleteTemporaryProfile(bodyId);
+                if (customizePlus.DeleteTemporaryProfile(bodyId) != CustomizePlusIpc.Success)
+                    customizePlus.DeleteTemporaryProfile(p.Index);
                 (mirroredBody, mirroredBodyJson) = (null, null);
+                if (mirroredScaled) RedrawPartner(p.Index);
+                mirroredScaled = false;
             }
             mirroredOn = (p.Index, p.Address, p.Name);
             MirrorPacks(p);
@@ -695,6 +705,7 @@ public sealed class PartnerLink : IDisposable
                 else glamourer.RemoveMirror(m.Name);
             }
             if (mirroredBody is { } id) customizePlus.DeleteTemporaryProfile(id);
+            if (mirroredScaled && mirroredOn is { } shown && partner?.Address == shown.Address) RedrawPartner(shown.Index);
         }
         catch (Exception) { /* Glamourer o C+ descargados: ya no hay reflejo */ }
         foreach (var (directory, mounted) in mirroredPacks)
@@ -703,6 +714,14 @@ public sealed class PartnerLink : IDisposable
         mirroredOn = null;
         mirroredBody = null;
         mirroredBodyJson = null;
+        mirroredScaled = false;
+    }
+
+    // C+ deja puesto el último tamaño general en tu pantalla: redibujar a tu pareja lo devuelve.
+    private void RedrawPartner(int index)
+    {
+        try { penumbra.Redraw(index); }
+        catch (Exception) { /* sin Penumbra: se arregla al cambiar de zona */ }
     }
 
     // Termina todo lo de la pareja: quita el reflejo y olvida lo que se sabía de ella.
