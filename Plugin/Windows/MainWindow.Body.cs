@@ -199,13 +199,6 @@ public sealed partial class MainWindow
             .OrderBy(g => BoneCatalog.IsEquipment(g.Key) || g.Key == BoneFamily.Other ? 1 : 0)
             .ThenBy(g => g.Key);
 
-        // Favoritos (la estrella) arriba de todo, además de en su familia.
-        var favorites = groups.SelectMany(g => g).Where(b => config.FavoriteBones.Contains(b.Code)).ToList();
-        if (favorites.Count > 0)
-        {
-            ImGui.SetNextItemOpen(true, ImGuiCond.FirstUseEver);
-            if (ImGui.CollapsingHeader($"Favorites ({favorites.Count})###famFavorites")) DrawBoneTable("Favorites", favorites);
-        }
 
         foreach (var group in groups)
         {
@@ -223,7 +216,7 @@ public sealed partial class MainWindow
         if (!ImGui.BeginTable($"##boneTable{id}", columns, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerV))
             return;
         var style = ImGui.GetStyle();
-        ImGui.TableSetupColumn("actions", ImGuiTableColumnFlags.WidthFixed, ImGui.GetFrameHeight() * 4 + style.ItemSpacing.X * 3);
+        ImGui.TableSetupColumn("actions", ImGuiTableColumnFlags.WidthFixed, ImGui.GetFrameHeight() * 3 + style.ItemSpacing.X * 2);
         ImGui.TableSetupColumn("X", ImGuiTableColumnFlags.WidthStretch);
         ImGui.TableSetupColumn("Y", ImGuiTableColumnFlags.WidthStretch);
         ImGui.TableSetupColumn("Z", ImGuiTableColumnFlags.WidthStretch);
@@ -297,8 +290,8 @@ public sealed partial class MainWindow
         ImGui.PopStyleColor(3);
         return edited;
     }
-    // Los cuatro botones de Customize+, para el modo elegido (posición, rotación o escala):
-    // a neutro, a como estaba, propagar a los hijos y favorito.
+    // Los botones de Customize+, para el modo elegido (posición, rotación o escala):
+    // a neutro, a como estaba y propagar a los hijos.
     private void DrawBoneActions(BoneInfo bone, BoneTransform value)
     {
         var attribute = BoneAttr;
@@ -339,17 +332,6 @@ public sealed partial class MainWindow
             ImGui.SetTooltip(propagates ? $"The {what} of {bone.DisplayName} also changes its child bones. Click to stop."
                                         : $"Make the {what} of {bone.DisplayName} also change its child bones.");
 
-        ImGui.SameLine();
-        var favorite = config.FavoriteBones.Contains(bone.Code);
-        if (favorite) ImGui.PushStyleColor(ImGuiCol.Text, Theme.Warn);
-        var starred = ImGuiComponents.IconButton("##favorite", FontAwesomeIcon.Star);
-        if (favorite) ImGui.PopStyleColor();
-        if (starred)
-        {
-            if (!config.FavoriteBones.Remove(bone.Code)) config.FavoriteBones.Add(bone.Code);
-            saveConfig();
-        }
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(favorite ? "Remove from Favorites." : "Add to Favorites (shown at the top).");
     }
 
     private void DrawBoneReset(string bone, bool changed, bool mirror)

@@ -83,7 +83,7 @@ public sealed class Plugin : IDalamudPlugin
         });
 
         mainWindow = new MainWindow(CheckDependencies, glamourer, penumbra, customizePlus, dresser, link, new RemoteDresser(link, customizePlus), () => catalogs, () => modCatalog, ReloadMods, LocalPlayerIndex,
-            idx => Objects[idx]?.Address ?? 0, new LookSaver(glamourer, penumbra, dresser, temporaryMods), Log, Textures, ToggleSettings, config, cache, () => PluginInterface.SavePluginConfig(config));
+            idx => Objects[idx]?.Address ?? 0, new LookSaver(glamourer, penumbra, dresser, temporaryMods), Log, Textures, ToggleSettings, config, cache);
         windows.AddWindow(mainWindow);
         // El tema se llamaba "Morado Cyberpunk": quien lo tenía guardado sigue con el mismo.
         if (config.ThemeName == "Morado Cyberpunk") config.ThemeName = ThemePresets.Default.Name;

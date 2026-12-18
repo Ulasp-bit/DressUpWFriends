@@ -123,10 +123,8 @@ public sealed partial class MainWindow : Window
         Dalamud.Plugin.Services.ITextureProvider textures,
         Action openSettings,
         Configuration config,
-        Mods.CacheSettings cache,
-        Action saveConfig) : base("DressUpWFriends###DressUpWFriendsMain")
+        Mods.CacheSettings cache) : base("DressUpWFriends###DressUpWFriendsMain")
     {
-        this.saveConfig = saveConfig;
         this.cache = cache;
         cacheFolder = new CacheFolderPicker(cache);
         this.checkAll = checkAll;
@@ -229,7 +227,6 @@ public sealed partial class MainWindow : Window
     }
 
     private readonly Mods.CacheSettings cache;
-    private readonly Action saveConfig;
     private readonly CacheFolderPicker cacheFolder;
 
     // Arriba de todo mientras no se haya elegido la carpeta de los archivos de mods (el plugin no la crea

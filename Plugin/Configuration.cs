@@ -42,9 +42,6 @@ public sealed class Configuration : IPluginConfiguration
     // (no se descargan ni se envían mods hasta elegirla).
     public string CacheFolder { get; set; } = "";
 
-    // Huesos marcados con la estrella en el editor de Customize+ (salen arriba, en "Favorites").
-    public HashSet<string> FavoriteBones { get; set; } = [];
-
     // Al terminar la sesión, preguntar si guardar el look (si no, se descarta lo de la pareja).
     public bool AskToSaveOnEnd { get; set; } = true;
 
