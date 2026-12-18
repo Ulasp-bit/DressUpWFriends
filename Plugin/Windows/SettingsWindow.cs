@@ -196,9 +196,9 @@ public sealed class SettingsWindow : Window
 
     private void DrawCacheFolder()
     {
-        Theme.Heading("Mod files folder");
-        Wrapped(Theme.TextSoft, "Where mods your partner sends you are downloaded. You create this folder; the plugin only "
-            + "deletes its own files in it, and leaves anything else alone.");
+        Theme.Heading("Plugin cache folder");
+        Wrapped(Theme.TextSoft, "Where the plugin keeps its cache: mod files your partner sends you and the mods you send. "
+            + "You create this folder; the plugin only deletes its own cache files in it and leaves anything else alone.");
         cacheFolder.Draw("Settings");
         if (!cache.IsReady) return;
 
@@ -212,7 +212,7 @@ public sealed class SettingsWindow : Window
         if (ImGui.Button("Clear")) cacheMessage = cache.Clear();
         ImGui.EndDisabled();
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip(cache.Locked ? "Leave the session first." : "Hold Ctrl and click to delete the downloaded mod files.\nAnything you need again is downloaded again.");
+            ImGui.SetTooltip(cache.Locked ? "Leave the session first." : "Hold Ctrl and click to empty the plugin cache.\nAnything you need again is downloaded again.");
 
         // La caché de antes (en la carpeta de configuración del plugin, en el disco del sistema): solo se borra si se pide.
         if (cache.OldSize > 0)
@@ -222,8 +222,8 @@ public sealed class SettingsWindow : Window
             if (ImGui.Button("Delete old files")) cacheMessage = cache.DeleteOldCache();
             ImGui.EndDisabled();
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                ImGui.SetTooltip("Hold Ctrl and click to delete the mod files older versions saved in the plugin's settings folder.");
-            Wrapped(Theme.Warn, $"Older versions of the plugin saved mod files in its settings folder, on your system drive: {cache.OldSize / gb:0.##} GB. You can delete them.");
+                ImGui.SetTooltip("Hold Ctrl and click to delete the old cache that older versions kept in the plugin's settings folder.");
+            Wrapped(Theme.Warn, $"Older versions of the plugin kept their cache in its settings folder, on your system drive: {cache.OldSize / gb:0.##} GB. You can delete it.");
         }
         if (cacheMessage is not null) ImGui.TextColored(Theme.Good, cacheMessage);
     }

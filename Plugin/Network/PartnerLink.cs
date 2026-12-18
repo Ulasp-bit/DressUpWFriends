@@ -44,7 +44,7 @@ public sealed class PartnerLink : IDisposable
     private FileStore files;
 
     // Mensaje para cuando todavía no se eligió la carpeta de los archivos de mods.
-    public const string NoCacheFolder = "Choose a folder for mod files first (at the top of the main window).";
+    public const string NoCacheFolder = "Choose the plugin cache folder first (at the top of the main window).";
 
     // Se eligió (o cambió) la carpeta de los archivos de mods. Lo que estaba en curso se corta.
     public void UseFileStore(FileStore store)
@@ -504,8 +504,8 @@ public sealed class PartnerLink : IDisposable
             {
                 if (!files.IsReady)
                 {
-                    Tell($"Your partner sent you \"{mod.Name}\", but you haven't chosen a folder for mod files yet (at the top of the main window).", true);
-                    Reply($"Your partner hasn't chosen a folder for mod files yet, so \"{mod.Name}\" can't be sent.", true);
+                    Tell($"Your partner sent you \"{mod.Name}\", but you haven't chosen the plugin cache folder yet (at the top of the main window).", true);
+                    Reply($"Your partner hasn't chosen the plugin cache folder yet, so \"{mod.Name}\" can't be sent.", true);
                     return;
                 }
                 var arriving = incoming[mod.Directory] = new Incoming(mod with { Preview = null }, bundleRef) { Preview = mod.OptionsOnly ? null : mod.Preview };

@@ -27,7 +27,10 @@ public sealed class CacheFolderPicker(CacheSettings cache)
 
         var apply = "Apply";
         var applyWidth = ImGui.CalcTextSize(apply).X + ImGui.GetStyle().FramePadding.X * 2;
-        var iconWidth = ImGui.GetFrameHeight();
+        // El botón de icono mide el icono más su relleno (la carpeta es más ancha que alta).
+        ImGui.PushFont(UiBuilder.IconFont);
+        var iconWidth = ImGui.CalcTextSize(FontAwesomeIcon.FolderOpen.ToIconString()).X + ImGui.GetStyle().FramePadding.X * 2;
+        ImGui.PopFont();
         var spacing = ImGui.GetStyle().ItemSpacing.X;
 
         ImGui.BeginDisabled(locked);
@@ -45,7 +48,7 @@ public sealed class CacheFolderPicker(CacheSettings cache)
             ImGui.SetNextItemWidth(Math.Max(100 * scale, ImGui.GetContentRegionAvail().X - iconWidth - applyWidth - spacing * 2));
             if (ImGui.InputTextWithHint($"##cacheFolder{id}", @"For example D:\DressUp cache", ref edit, 260)) error = null;
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Create an empty folder on a drive with free space, then choose it here.\nDon't use your Penumbra mod folder or a folder inside it.");
+                ImGui.SetTooltip("Create an empty folder on a drive with enough free space, then choose it here.\nDon't use your Penumbra mod folder or a folder inside it.");
             if (pushed > 0)
             {
                 ImGui.PopStyleColor(pushed);
@@ -54,7 +57,7 @@ public sealed class CacheFolderPicker(CacheSettings cache)
 
             ImGui.SameLine();
             if (ImGuiComponents.IconButton($"##cacheBrowse{id}", FontAwesomeIcon.FolderOpen))
-                dialog.OpenFolderDialog("Choose a folder for mod files", (ok, path) =>
+                dialog.OpenFolderDialog("Choose the plugin cache folder", (ok, path) =>
                 {
                     if (!ok) return;
                     edit = path;
@@ -87,8 +90,8 @@ public sealed class CacheFolderPicker(CacheSettings cache)
         if (locked && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip("Leave the session to change it.");
 
         if (error is not null) ImGui.TextColored(Theme.Bad, error);
-        else if (cache.IsReady && applied) ImGui.TextColored(Theme.Good, "Mod files are saved in this folder.");
-        else if (cache.IsReady) ImGui.TextColored(Theme.TextSoft, "Press Apply to use this folder.");
+        else if (cache.IsReady && applied) ImGui.TextColored(Theme.Good, "The plugin cache is in this folder.");
+        else if (cache.IsReady) ImGui.TextColored(Theme.TextSoft, "Press Apply to use this folder as the plugin cache.");
 
         dialog.Draw();
     }

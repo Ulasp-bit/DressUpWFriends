@@ -48,7 +48,7 @@ public sealed class CacheSettings
         try { store = new FileStore(full); }
         catch (Exception e)
         {
-            log.Warning(e, "Could not use the folder for mod files.");
+            log.Warning(e, "Could not use the plugin cache folder.");
             return "Couldn't use that folder. Check that you can write in it.";
         }
         Store = store;
@@ -144,7 +144,7 @@ public sealed class CacheSettings
         try { return new FileStore(Path.GetFullPath(path.Trim())); }
         catch (Exception e)
         {
-            log.Warning(e, "Could not open the folder for mod files.");
+            log.Warning(e, "Could not open the plugin cache folder.");
             return FileStore.Unconfigured();
         }
     }

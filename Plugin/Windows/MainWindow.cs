@@ -250,10 +250,10 @@ public sealed partial class MainWindow : Window
         ImGui.TextColored(Theme.Bad, FontAwesomeIcon.FolderOpen.ToIconString());
         ImGui.PopFont();
         ImGui.SameLine();
-        ImGui.TextColored(Theme.Text, "Choose a folder for mod files");
+        ImGui.TextColored(Theme.Text, "Plugin cache folder");
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + width - pad * 2);
-        ImGui.TextColored(Theme.TextSoft, "Mods your partner sends you are downloaded to this folder, and the mods you send are prepared there. "
-            + "Create an empty folder on a drive with free space (it can be next to your Penumbra mod folder, but not inside it), "
+        ImGui.TextColored(Theme.TextSoft, "Choose where the plugin keeps its cache: the mod files your partner sends you are downloaded there, and the mods you send are prepared there. "
+            + "Create an empty folder on a drive with enough free space (next to your Penumbra mod folder is fine, but not inside it), "
             + "choose it and press Apply. Until then you can't send or receive mods. You can change it later in Settings.");
         ImGui.PopTextWrapPos();
         // El selector usa el ancho que queda: que no pase del margen derecho.

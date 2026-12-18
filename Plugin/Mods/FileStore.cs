@@ -102,7 +102,7 @@ public sealed class FileStore
         return result;
     }
 
-    private string Folder => cacheDir ?? throw new InvalidOperationException("Choose a folder for mod files first.");
+    private string Folder => cacheDir ?? throw new InvalidOperationException("Choose the plugin cache folder first.");
     public bool Has(string hash) => PathOf(hash) is not null;
 
     // Dónde está el archivo (caché o tus mods), o null si no lo tienes.
