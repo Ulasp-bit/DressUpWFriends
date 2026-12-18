@@ -255,40 +255,62 @@ public sealed partial class MainWindow
     }
 
     // Tras hacer clic en un combobox (aunque ya esté cerrado), ↑/↓ eligen el anterior o el siguiente sin
-    // abrirlo. Deja de responder al hacer clic en otra parte o si la ventana pierde el foco. Mientras
-    // responde, el combobox tiene un borde violeta. Devuelve -1, +1 o 0.
+    // abrirlo. Deja de responder al hacer clic fuera de él o al cerrar la ventana. Mientras responde, el
+    // combobox tiene un borde violeta.
+    // Las teclas se leen del juego (Dalamud) en cada tick y se le quitan, para que no gire la cámara ni
+    // mueva al personaje: ImGui no siempre recibe las flechas.
     private string? arrowCombo;
-    private DateTime arrowComboSeen;
+    private bool arrowComboOpen;
+    private DateTime arrowComboSeen, nextArrowStep;
+    private int pendingArrow;
 
-    // Para que el juego no use esas flechas (mover o girar la cámara) mientras las usa el combobox.
+    // Mientras sea true, el plugin le quita al juego las flechas ↑/↓ y se las pasa a QueueArrow.
     public bool ArrowsCaptured => arrowCombo is not null && DateTime.UtcNow - arrowComboSeen < TimeSpan.FromMilliseconds(250);
 
+    // Una flecha que el juego vio pulsada (mantenerla pulsada repite, pero no más rápido que esto;
+    // al vestir a tu pareja, más lento para no mandarle muchas órdenes).
+    public void QueueArrow(int direction)
+    {
+        if (arrowComboOpen) return;   // con la lista abierta las flechas no hacen nada
+        var now = DateTime.UtcNow;
+        if (now < nextArrowStep) return;
+        nextArrowStep = now + TimeSpan.FromMilliseconds(dressPartner ? 400 : 120);
+        pendingArrow = Math.Sign(direction);
+    }
+
+    // Se llama justo después de BeginCombo. Devuelve -1, +1 o 0 (si hay que cambiar la elección).
     private int ComboArrows(string id, bool open)
     {
         // Si el combobox dejó de dibujarse un rato (otra página u otro espacio), ya no responde.
         if (arrowCombo == id && !ArrowsCaptured) arrowCombo = null;
         if (open)
         {
+            // Abierto: alguien hizo clic en él. Sus flechas quedan para cuando se cierre.
             arrowCombo = id;
+            arrowComboOpen = true;
             arrowComboSeen = DateTime.UtcNow;
+            pendingArrow = 0;
             return 0;
         }
-        if (ImGui.IsItemClicked()) arrowCombo = id;
-        else if (arrowCombo == id && ImGui.IsMouseClicked(ImGuiMouseButton.Left) && !ImGui.IsItemHovered()) arrowCombo = null;
-        if (arrowCombo == id && !ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows)) arrowCombo = null;
+
+        // Cerrado: el último elemento es el propio combobox.
+        var (min, max) = (ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
+        if (arrowCombo == id)
+        {
+            arrowComboOpen = false;
+            // Un clic fuera (el clic con el que se cierra la lista cae encima del combobox: ese no cuenta).
+            var mouse = ImGui.GetMousePos();
+            var onCombo = mouse.X >= min.X && mouse.X <= max.X && mouse.Y >= min.Y && mouse.Y <= max.Y;
+            if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) && !onCombo) arrowCombo = null;
+        }
         if (arrowCombo != id) return 0;
 
         arrowComboSeen = DateTime.UtcNow;
-        ImGui.GetWindowDrawList().AddRect(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), ImGui.GetColorU32(Theme.Violet),
-            ImGui.GetStyle().FrameRounding, ImDrawFlags.None, 1.5f * Scale);
-        if (ImGui.GetIO().WantTextInput) return 0;
-        // Al vestir a tu pareja, una prenda por tecla (mantenerla pulsada mandaría muchas órdenes).
-        var repeat = !dressPartner;
-        if (ImGui.IsKeyPressed(ImGuiKey.DownArrow, repeat)) return 1;
-        if (ImGui.IsKeyPressed(ImGuiKey.UpArrow, repeat)) return -1;
-        return 0;
+        ImGui.GetWindowDrawList().AddRect(min, max, ImGui.GetColorU32(Theme.Violet), ImGui.GetStyle().FrameRounding, ImDrawFlags.None, 1.5f * Scale);
+        var step = pendingArrow;
+        pendingArrow = 0;
+        return ImGui.GetIO().WantTextInput ? 0 : step;
     }
-
     // Combobox con buscador de mods de Penumbra que cambian este espacio. Al elegir uno aparecen, debajo,
     // su prenda (otro combobox), el botón Equip y sus opciones.
     private void DrawModPicker(int index, CatalogItem? currentItem)

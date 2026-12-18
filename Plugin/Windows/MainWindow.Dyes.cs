@@ -14,7 +14,8 @@ namespace DressUpWFriends.Plugin.Windows;
 
 public sealed partial class MainWindow
 {
-    // La ventana de tintes avanzados, pegada al lado derecho de la principal y de su misma altura.
+    // La ventana de tintes avanzados: aparece pegada al lado derecho de la principal y de su misma altura;
+    // después se puede mover a donde quieras (al cerrarla y abrirla vuelve a salir pegada).
     // Se llama desde Draw (dentro de la ventana principal, para saber su posición y tamaño).
     private float dyeTableRight; // hasta dónde llega el último botón de las filas (desde el borde de la ventana)
 
@@ -23,13 +24,13 @@ public sealed partial class MainWindow
         if (sideDyes is not { } side) return;
         var pos = ImGui.GetWindowPos();
         var size = ImGui.GetWindowSize();
-        ImGui.SetNextWindowPos(pos with { X = pos.X + size.X });
+        ImGui.SetNextWindowPos(pos with { X = pos.X + size.X }, ImGuiCond.Appearing);
         // Ancho según lo que midió la tabla el cuadro anterior (con la escala de la interfaz, nada se corta).
         var style = ImGui.GetStyle();
         var width = Math.Max(420 * Scale, dyeTableRight + style.WindowPadding.X + style.ScrollbarSize + 4 * Scale);
         ImGui.SetNextWindowSize(new Vector2(width, size.Y));
         var open = true;
-        const ImGuiWindowFlags flags = ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoCollapse
+        const ImGuiWindowFlags flags = ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoCollapse
             | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoDocking;
         if (ImGui.Begin($"Advanced dyes - {selectedSlot.DisplayName()}###DressUpWFriendsAdvancedDyes", ref open, flags))
             DrawAdvancedDyes(side.Index, side.Item);

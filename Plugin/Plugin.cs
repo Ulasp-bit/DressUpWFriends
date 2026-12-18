@@ -148,6 +148,8 @@ public sealed class Plugin : IDalamudPlugin
         // Las flechas las usa el combobox de prendas o mods: el juego no las recibe.
         if (mainWindow.ArrowsCaptured)
         {
+            if (Keys[Dalamud.Game.ClientState.Keys.VirtualKey.DOWN]) mainWindow.QueueArrow(1);
+            else if (Keys[Dalamud.Game.ClientState.Keys.VirtualKey.UP]) mainWindow.QueueArrow(-1);
             Keys[Dalamud.Game.ClientState.Keys.VirtualKey.UP] = false;
             Keys[Dalamud.Game.ClientState.Keys.VirtualKey.DOWN] = false;
         }
