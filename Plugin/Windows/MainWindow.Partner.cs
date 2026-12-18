@@ -84,7 +84,7 @@ public sealed partial class MainWindow
         ImGui.TextColored(Grey, "or join:");
         ImGui.SameLine();
         ImGui.SetNextItemWidth(110);
-        var enter = ImGui.InputTextWithHint("##joinCode", "ABC123", ref joinCode, 12, ImGuiInputTextFlags.CharsUppercase | ImGuiInputTextFlags.EnterReturnsTrue);
+        var enter = Theme.Input("##joinCode", "ABC123", ref joinCode, 12, ImGuiInputTextFlags.CharsUppercase | ImGuiInputTextFlags.EnterReturnsTrue);
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Your friend's code.");
         ImGui.SameLine();
         ImGui.BeginDisabled(joinCode.Trim().Length == 0);

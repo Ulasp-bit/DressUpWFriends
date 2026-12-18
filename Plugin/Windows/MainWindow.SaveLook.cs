@@ -45,7 +45,7 @@ public sealed partial class MainWindow
         if (saveMode == SaveMode.Leaving) ImGui.TextWrapped("Save your look before leaving? The mods your partner sent are removed when the session ends.");
         if (saveMode == SaveMode.PartnerLeft) ImGui.TextWrapped("Your partner left. Save your look before their mods are removed?");
         ImGui.SetNextItemWidth(320);
-        ImGui.InputText("Name", ref saveName, 100);
+        Theme.Input("Name", null, ref saveName, 100);
         ImGui.Checkbox("Include mods and their options", ref saveMods);
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("The mods your partner sent that are in this look stay in your Penumbra.");
         if (localDresser.CurrentBodyJson is { } bodyJson)

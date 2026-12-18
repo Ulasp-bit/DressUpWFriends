@@ -388,7 +388,7 @@ public sealed partial class MainWindow
     private static void SearchBoxInline(string id, string hint, ref string text)
     {
         ImGui.SetNextItemWidth(-1);
-        ImGui.InputTextWithHint(id, hint, ref text, 100);
+        Theme.Input(id, hint, ref text, 100);
     }
 
     private void ReloadBodyProfiles()

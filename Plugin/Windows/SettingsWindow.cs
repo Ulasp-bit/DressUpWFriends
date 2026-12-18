@@ -238,7 +238,7 @@ public sealed class SettingsWindow : Window
 
         folderEdit ??= link.PenumbraFolder;
         ImGui.SetNextItemWidth(-ButtonWidth("Default"));
-        ImGui.InputTextWithHint("##folder", PenumbraFolder.Default, ref folderEdit, 128);
+        Theme.Input("##folder", PenumbraFolder.Default, ref folderEdit, 128);
         if (ImGui.IsItemDeactivatedAfterEdit())
         {
             link.PenumbraFolder = folderEdit;
@@ -260,7 +260,7 @@ public sealed class SettingsWindow : Window
         relayEdit ??= link.RelayAddress;
         ImGui.BeginDisabled(link.State != SessionState.Offline);
         ImGui.SetNextItemWidth(-ButtonWidth("Default"));
-        ImGui.InputText("##relay", ref relayEdit, 200);
+        Theme.Input("##relay", null, ref relayEdit, 200);
         if (ImGui.IsItemDeactivatedAfterEdit()) link.RelayAddress = relayEdit.Trim();
         ImGui.SameLine();
         if (ImGui.Button("Default##relayDefault")) link.RelayAddress = relayEdit = Configuration.DefaultRelay;

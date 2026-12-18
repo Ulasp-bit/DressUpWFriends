@@ -458,7 +458,7 @@ public sealed partial class MainWindow
         if (ImGui.BeginCombo($"{label}##combo", current.Name))
         {
             ImGui.SetNextItemWidth(-1);
-            ImGui.InputTextWithHint("##dyeSearch", "Search dyes...", ref dyeSearch, 50);
+            Theme.Input("##dyeSearch", "Search dyes...", ref dyeSearch, 50);
             foreach (var dye in dyes.Search(dyeSearch))
             {
                 ImGui.ColorButton($"##sw{dye.Id}", dye.Id == 0 ? Vector4.Zero : dye.Color, ImGuiColorEditFlags.NoTooltip, new Vector2(ImGui.GetTextLineHeight()));

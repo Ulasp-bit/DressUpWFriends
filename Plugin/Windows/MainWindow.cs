@@ -295,7 +295,7 @@ public sealed partial class MainWindow : Window
     {
         if (ImGui.IsWindowAppearing()) ImGui.SetKeyboardFocusHere();
         ImGui.SetNextItemWidth(-1);
-        ImGui.InputTextWithHint(id, hint, ref text, 100);
+        Theme.Input(id, hint, ref text, 100);
     }
 
     // Dos botones pegados que funcionan como interruptor (ocupa menos que dos radio buttons).

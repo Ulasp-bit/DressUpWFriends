@@ -16,6 +16,7 @@ public sealed class CacheFolderPicker(CacheSettings cache)
     private readonly FileDialogManager dialog = new();
     private string? edit;
     private string? error;
+    private float browseWidth; // ancho real del botón de la carpeta (medido en el cuadro anterior)
 
     public void Draw(string id)
     {
@@ -27,35 +28,26 @@ public sealed class CacheFolderPicker(CacheSettings cache)
 
         var apply = "Apply";
         var applyWidth = ImGui.CalcTextSize(apply).X + ImGui.GetStyle().FramePadding.X * 2;
-        // El botón de icono mide el icono más su relleno (la carpeta es más ancha que alta).
-        ImGui.PushFont(UiBuilder.IconFont);
-        var iconWidth = ImGui.CalcTextSize(FontAwesomeIcon.FolderOpen.ToIconString()).X + ImGui.GetStyle().FramePadding.X * 2;
-        ImGui.PopFont();
         var spacing = ImGui.GetStyle().ItemSpacing.X;
+        if (browseWidth <= 0) browseWidth = ImGui.GetFrameHeight() * 1.4f;
+        // Apply pegado al borde derecho; el campo ocupa lo que queda antes de la carpeta.
+        var applyX = ImGui.GetContentRegionMax().X - applyWidth;
+        var browseX = applyX - spacing - browseWidth;
 
         ImGui.BeginDisabled(locked);
         {
             // Parpadeo suave: el borde y el fondo del campo van y vienen con el color de error del tema.
-            var pushed = 0;
-            if (attention)
-            {
-                var pulse = 0.5f + 0.5f * MathF.Sin((float)ImGui.GetTime() * 5f);
-                ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 2 * scale);
-                ImGui.PushStyleColor(ImGuiCol.Border, Theme.WithAlpha(Theme.Bad, 0.35f + 0.65f * pulse));
-                ImGui.PushStyleColor(ImGuiCol.FrameBg, Vector4.Lerp(Theme.Panel, Theme.WithAlpha(Theme.Bad, 1f), 0.25f * pulse));
-                pushed = 2;
-            }
-            ImGui.SetNextItemWidth(Math.Max(100 * scale, ImGui.GetContentRegionAvail().X - iconWidth - applyWidth - spacing * 2));
-            if (ImGui.InputTextWithHint($"##cacheFolder{id}", @"For example D:\DressUp cache", ref edit, 260)) error = null;
+            var pulse = 0.5f + 0.5f * MathF.Sin((float)ImGui.GetTime() * 5f);
+            if (attention) ImGui.PushStyleColor(ImGuiCol.FrameBg, Vector4.Lerp(Theme.Panel, Theme.WithAlpha(Theme.Bad, 1f), 0.25f * pulse));
+            ImGui.SetNextItemWidth(Math.Max(100 * scale, browseX - spacing - ImGui.GetCursorPosX()));
+            if (Theme.Input($"##cacheFolder{id}", @"For example D:\DressUp cache", ref edit, 260,
+                    border: attention ? Theme.WithAlpha(Theme.Bad, 0.35f + 0.65f * pulse) : null, thickness: attention ? 2f : 1f))
+                error = null;
+            if (attention) ImGui.PopStyleColor();
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Create an empty folder on a drive with enough free space, then choose it here.\nDon't use your Penumbra mod folder or a folder inside it.");
-            if (pushed > 0)
-            {
-                ImGui.PopStyleColor(pushed);
-                ImGui.PopStyleVar();
-            }
 
-            ImGui.SameLine();
+            ImGui.SameLine(browseX);
             if (ImGuiComponents.IconButton($"##cacheBrowse{id}", FontAwesomeIcon.FolderOpen))
                 dialog.OpenFolderDialog("Choose the plugin cache folder", (ok, path) =>
                 {
@@ -63,9 +55,10 @@ public sealed class CacheFolderPicker(CacheSettings cache)
                     edit = path;
                     error = null;
                 }, string.IsNullOrWhiteSpace(edit) ? null : edit, true);
+            browseWidth = ImGui.GetItemRectSize().X;
             if (ImGui.IsItemHovered()) ImGui.SetTooltip("Find the folder.");
 
-            ImGui.SameLine();
+            ImGui.SameLine(applyX);
             ImGui.BeginDisabled(applied);
             {
                 var buttonPushed = 0;

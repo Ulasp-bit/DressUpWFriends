@@ -35,10 +35,30 @@ public static class Theme
 
     public static Vector4 WithAlpha(Vector4 color, float alpha) => color with { W = color.W * alpha };
 
+    // Un campo de texto con borde fino del color de borde del tema: el fondo del campo casi no contrasta con
+    // los paneles (y en las ventanas emergentes es el mismo color), el borde sí. hint null = sin texto guía.
+    public static bool Input(string id, string? hint, ref string text, int maxLength,
+        ImGuiInputTextFlags flags = ImGuiInputTextFlags.None, Vector4? border = null, float thickness = 1f)
+    {
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, thickness * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale);
+        ImGui.PushStyleColor(ImGuiCol.Border, border ?? Border);
+        try
+        {
+            return hint is null
+                ? ImGui.InputText(id, ref text, maxLength, flags)
+                : ImGui.InputTextWithHint(id, hint, ref text, maxLength, flags);
+        }
+        finally
+        {
+            ImGui.PopStyleColor();
+            ImGui.PopStyleVar();
+        }
+    }
+
     // Los colores de ImGui que cambia el tema (se arman con el tema actual).
     private static (ImGuiCol Col, Vector4 Color)[] Colors() =>
     [
-        (ImGuiCol.WindowBg, Background), (ImGuiCol.ChildBg, Current.ChildBg), (ImGuiCol.PopupBg, Panel),
+        (ImGuiCol.WindowBg, Background), (ImGuiCol.ChildBg, Current.ChildBg), (ImGuiCol.PopupBg, Background),
         (ImGuiCol.Border, Border), (ImGuiCol.Separator, Border),
         (ImGuiCol.Text, Text), (ImGuiCol.TextDisabled, TextSoft),
         (ImGuiCol.TitleBg, Background), (ImGuiCol.TitleBgActive, Panel), (ImGuiCol.TitleBgCollapsed, Background),
