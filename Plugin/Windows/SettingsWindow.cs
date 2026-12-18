@@ -150,7 +150,7 @@ public sealed class SettingsWindow : Window
             ImGui.SetTooltip("Off: you keep the outfit after the session.\nIf you choose not to save the look, you always go back to your own look.");
 
         var bringBack = config.BringBackModsOnRevert;
-        if (ImGui.Checkbox("Turn your mods back on when reverting", ref bringBack))
+        if (ImGui.Checkbox("Restore Glamourer's temporary mods on revert", ref bringBack))
         {
             config.BringBackModsOnRevert = bringBack;
             save();
