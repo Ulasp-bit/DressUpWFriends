@@ -32,6 +32,9 @@ public sealed class Configuration : IPluginConfiguration
     // "Revert all" también vuelve a activar los mods que estaban activos antes del primer cambio.
     public bool BringBackModsOnRevert { get; set; } = false;
 
+    // Mandar a tu pareja las huellas de tus mods, para que vea resaltados los que tienen los dos.
+    public bool ShareModMatches { get; set; } = true;
+
     // Al terminar la sesión, preguntar si guardar el look (si no, se descarta lo de la pareja).
     public bool AskToSaveOnEnd { get; set; } = true;
 

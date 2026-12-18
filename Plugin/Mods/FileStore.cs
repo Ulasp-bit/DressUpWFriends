@@ -214,6 +214,84 @@ public sealed class FileStore
         return true;
     }
 
+    // Los archivos de configuración del mod (los .json de la raíz) que todavía no tienes: con ellos se sabe
+    // qué archivos usan las opciones que eligió tu pareja, antes de descargar el resto.
+    public List<(string Hash, long Size, string Extension)> MissingSettings(ModBundle bundle) =>
+        SettingsFiles(bundle)
+            .Where(f => !Has(f.Value.Hash))
+            .DistinctBy(f => f.Value.Hash)
+            .Select(f => (f.Value.Hash, f.Value.Size, ".json"))
+            .ToList();
+
+    private static IEnumerable<KeyValuePair<string, FileRef>> SettingsFiles(ModBundle bundle) =>
+        bundle.Files.Where(f => !f.Key.Contains('/') && f.Key.EndsWith(".json", StringComparison.OrdinalIgnoreCase));
+
+    // Si uno de tus mods (candidates: carpetas en tu Penumbra) se ve exactamente igual que el de tu pareja
+    // con esas opciones, su carpeta; si no, null. Solo cuenta lo que se ve: los mismos archivos del juego,
+    // los mismos swaps y metadatos. Así tu copia sirve aunque tenga otro nombre o tallas extra, pero si la
+    // talla elegida es distinta (u otra versión), se descarga la de tu pareja.
+    public string? FindSameLocal(string modRoot, ModBundle bundle, IReadOnlyDictionary<string, IReadOnlyList<string>> options,
+        IEnumerable<string> candidates)
+    {
+        if (PartnerPack(bundle, options) is not { } theirs) return null;
+        foreach (var candidate in candidates)
+        {
+            ModPack mine;
+            try { mine = BuildPack(modRoot, candidate, bundle.Name, options); }
+            catch (Exception) { continue; }
+            if (SameLook(mine, theirs)) return candidate;
+        }
+        return null;
+    }
+
+    // Lo que se ve del mod de tu pareja con esas opciones, leído de sus .json (null si aún no llegan).
+    private ModPack? PartnerPack(ModBundle bundle, IReadOnlyDictionary<string, IReadOnlyList<string>> options)
+    {
+        var settings = SettingsFiles(bundle).ToDictionary(f => f.Key, f => f.Value, StringComparer.OrdinalIgnoreCase);
+        if (settings.Count == 0 || settings.Values.Any(f => !Has(f.Hash))) return null;
+        var byPath = new Dictionary<string, FileRef>(bundle.Files, StringComparer.OrdinalIgnoreCase);
+        var resolved = ModFileResolver.Resolve(settings.Keys,
+            name => settings.TryGetValue(name, out var file) && PathOf(file.Hash) is { } path ? ReadText(path) : null, options);
+
+        var files = new Dictionary<string, FileRef>(StringComparer.Ordinal);
+        foreach (var (gamePath, relative) in resolved.Files)
+        {
+            if (!GamePaths.IsAllowed(gamePath)) continue;
+            var key = relative.Replace('\\', '/').TrimStart('/');
+            if (key.StartsWith("./", StringComparison.Ordinal)) key = key[2..];
+            if (!byPath.TryGetValue(key, out var file) || file.Size > ModPack.MaxFileBytes) continue;
+            files[gamePath] = file;
+            if (files.Count >= ModPack.MaxFiles) break;
+        }
+        var swaps = resolved.Swaps
+            .Where(s => GamePaths.IsAllowed(s.Key) && GamePaths.IsAllowed(s.Value))
+            .Take(ModPack.MaxFiles - files.Count)
+            .ToDictionary(s => s.Key, s => s.Value);
+        var meta = resolved.Meta.Where(ModPack.IsValidMeta).Take(ModPack.MaxMeta).ToList();
+        return new ModPack(bundle.Directory, bundle.Name, files, swaps, meta);
+    }
+
+    private static bool SameLook(ModPack a, ModPack b)
+    {
+        if (a.Files.Count != b.Files.Count || a.Swaps.Count != b.Swaps.Count) return false;
+        var filesB = new Dictionary<string, FileRef>(b.Files, StringComparer.OrdinalIgnoreCase);
+        foreach (var (gamePath, file) in a.Files)
+            if (!filesB.TryGetValue(gamePath, out var other) || other.Hash != file.Hash) return false;
+        var swapsB = new Dictionary<string, string>(b.Swaps, StringComparer.OrdinalIgnoreCase);
+        foreach (var (from, to) in a.Swaps)
+            if (!swapsB.TryGetValue(from, out var other) || !string.Equals(other, to, StringComparison.OrdinalIgnoreCase)) return false;
+        var metaA = a.Meta ?? [];
+        var metaB = (b.Meta ?? []).ToList();
+        if (metaA.Count != metaB.Count) return false;
+        foreach (var entry in metaA)
+        {
+            var match = metaB.FindIndex(m => Newtonsoft.Json.Linq.JToken.DeepEquals(m, entry));
+            if (match < 0) return false;
+            metaB.RemoveAt(match);
+        }
+        return true;
+    }
+
     // Calcula el paquete de un mod tuyo (en un hilo aparte: leer y calcular hashes de archivos grandes tarda).
     // Los archivos quedan registrados para poder mandarlos cuando la pareja los pida.
     public ModPack BuildPack(string modRoot, string modDirectory, string modName,

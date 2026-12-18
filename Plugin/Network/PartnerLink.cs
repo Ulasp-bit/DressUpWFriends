@@ -118,6 +118,44 @@ public sealed class PartnerLink : IDisposable
     // Lo que tu pareja lleva puesto, según ella.
     public PartnerLook PartnerLook { get; private set; } = PartnerLook.Empty;
 
+    // Huellas de los mods de tu pareja, para resaltar en tu lista los que tienen los dos (nunca sus nombres).
+    public ModFingerprints PartnerMods { get; private set; } = ModFingerprints.Empty;
+    private readonly Dictionary<string, bool> partnerHas = [];
+    private volatile bool modListSent;
+    private bool sharedModList;
+
+    // ¿Tu pareja tiene un mod con ese nombre (o esa carpeta)? Se guarda la respuesta: se pregunta en cada cuadro.
+    public bool PartnerHasMod(string directory, string name)
+    {
+        if (PartnerMods.Count == 0) return false;
+        if (!partnerHas.TryGetValue(directory, out var has))
+            partnerHas[directory] = has = PartnerMods.Has(name) || PartnerMods.Has(directory);
+        return has;
+    }
+
+    // Tu lista de mods cambió (o el ajuste): se manda otra vez a tu pareja.
+    public void ResendModList() => modListSent = false;
+
+    private void SendModList()
+    {
+        modListSent = true;
+        sharedModList = config.ShareModMatches;
+        var data = new JObject();
+        if (sharedModList)
+        {
+            try
+            {
+                var names = penumbra.ModNames()
+                    .Where(m => !temporaryMods.IsTemporary(m.Key))
+                    .SelectMany(m => new[] { m.Key, m.Value })
+                    .Distinct(StringComparer.OrdinalIgnoreCase);
+                data = ModFingerprints.Make(names).ToJson();
+            }
+            catch (Exception e) { log.Warning(e, "Could not read your mod list for your partner."); }
+        }
+        Send("have", data);
+    }
+
     // Tu pareja en tu pantalla (índice en la tabla de objetos), o null si no está cerca.
     public int? PartnerIndex => partner?.Index;
 
@@ -286,6 +324,7 @@ public sealed class PartnerLink : IDisposable
             transfers.FileArrived += () => fileArrived = true;
         }
         TickFiles();
+        if (!modListSent || sharedModList != config.ShareModMatches) SendModList();
 
         var now = DateTime.UtcNow;
         if (now >= nextSearch) { nextSearch = now + SearchInterval; FindPartner(); }
@@ -338,10 +377,15 @@ public sealed class PartnerLink : IDisposable
                 PartnerAllows = Permissions.FromJson(message.Data["allow"] as JObject);
                 partnerConfirmed = partnerTag is not null;
                 lastSentLook = null;
+                modListSent = false; // tu pareja (re)entró: necesita tu lista
                 nextSearch = DateTime.MinValue;
                 break;
             case "allow" when partnerConfirmed:
                 PartnerAllows = Permissions.FromJson(message.Data);
+                break;
+            case "have" when partnerConfirmed:
+                PartnerMods = ModFingerprints.FromJson(message.Data) ?? ModFingerprints.Empty;
+                partnerHas.Clear();
                 break;
             case "look" when Ready:
                 PartnerLook = ReadLook(message.Data);
@@ -400,6 +444,21 @@ public sealed class PartnerLink : IDisposable
                 transfers?.Request([(bundleRef.Hash, bundleRef.Size, ".json")]);
                 Tell($"Receiving \"{mod.Name}\" from your partner...", false);
                 Reply($"Sending \"{mod.Name}\" to your partner...", false);
+                return;
+            }
+            // Se usaba tu propia copia y tu pareja eligió otras opciones: ¿la tuya sigue sirviendo? Si no,
+            // se descarga la suya (la tuya se deja de usar cuando llegue).
+            if (yourCopies.TryGetValue(mod.Directory, out var yours) && !PartnerOpCodec.SameOptions(mod.Options, yours.Options))
+            {
+                yourCopies.Remove(mod.Directory);
+                installedFromPartner.Remove(mod.Directory, out var local);
+                var again = incoming[mod.Directory] = new Incoming(mod with { Bundle = yours.Ref, Preview = null }, yours.Ref)
+                {
+                    Bundle = yours.Bundle,
+                    LocalCandidates = local is null ? [] : [local],
+                    ReplacesLocal = local,
+                };
+                StartCheck(again);
                 return;
             }
             // Ya instalado: se usa tu copia (puede tener otro nombre de carpeta, p. ej. "(from partner)").
@@ -649,6 +708,10 @@ public sealed class PartnerLink : IDisposable
         }
         incoming.Clear();
         installedFromPartner.Clear();
+        yourCopies.Clear();
+        PartnerMods = ModFingerprints.Empty;
+        partnerHas.Clear();
+        modListSent = false;
     }
 
     // ---------------------------------------------------------------- Archivos de mods
@@ -690,13 +753,56 @@ public sealed class PartnerLink : IDisposable
         public ModOp Op = op;                 // lo último que pidió tu pareja con ese mod
         public readonly BundleRef Ref = reference;
         public ModBundle? Bundle;
-        public Task<string?>? Check;          // ¿ya está instalado? (calcular hashes tarda)
+        public Task<(string? Directory, bool Yours)>? Check; // ¿ya está instalado, o tienes uno igual? (calcular hashes tarda)
+        public IReadOnlyDictionary<string, IReadOnlyList<string>>? CheckedOptions;
+        public string[] LocalCandidates = [];  // tus mods con el mismo nombre (o carpeta)
+        public bool WaitingSettings;           // esperando los .json de tu pareja para comparar
         public bool Downloading;
         public Task<(string Directory, bool Created)>? Install;
         public string? TempFolder;            // donde se arma (anotada como temporal mientras se copia)
         public ModPack? Preview;              // solo las opciones elegidas, para verlo antes de que llegue todo
         public bool PreviewChecked;
         public Guid? PreviewShownIn;          // colección donde está montada la vista previa
+        public string? ReplacesLocal;          // tu copia que se usaba antes (se deja de usar si llega la de tu pareja)
+    }
+
+    // Mods de tu pareja para los que se usa tu propia copia (porque se ve igual): la lista de su mod y las
+    // opciones con que se comparó, por si elige otras.
+    private readonly Dictionary<string, (BundleRef Ref, ModBundle Bundle, IReadOnlyDictionary<string, IReadOnlyList<string>>? Options)> yourCopies = [];
+
+    // Tus mods que se llaman igual que el de tu pareja (o con la misma carpeta). Los que te mandó tu pareja
+    // no cuentan: esos ya los revisa FindInstalled.
+    private string[] LocalCandidates(ModBundle bundle)
+    {
+        try
+        {
+            var name = bundle.Name.Trim();
+            return penumbra.ModNames()
+                .Where(m => !temporaryMods.IsTemporary(m.Key)
+                    && (string.Equals(m.Value.Trim(), name, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(m.Key, bundle.Directory, StringComparison.OrdinalIgnoreCase)))
+                .Select(m => m.Key)
+                .Take(5)
+                .ToArray();
+        }
+        catch (Exception) { return []; }
+    }
+
+    // En otro hilo: ¿ya está instalado tal cual? Si no, ¿tienes uno que se ve igual con esas opciones?
+    private void StartCheck(Incoming mod)
+    {
+        var root = penumbra.ModRoot();
+        var bundle = mod.Bundle!;
+        var options = mod.CheckedOptions = mod.Op.Options;
+        var candidates = mod.LocalCandidates;
+        mod.Check = Task.Run(() =>
+        {
+            if (files.FindInstalled(root, bundle) is { } same) return ((string?)same, false);
+            if (candidates.Length > 0
+                && files.FindSameLocal(root, bundle, options ?? new Dictionary<string, IReadOnlyList<string>>(), candidates) is { } local)
+                return (local, true);
+            return ((string?)null, false);
+        });
     }
 
     private sealed record Prepared(ModBundle Bundle, BundleRef Ref, ModPack? Preview);
@@ -821,17 +927,43 @@ public sealed class PartnerLink : IDisposable
                     return;
                 }
                 mod.Bundle = bundle;
-                var root = penumbra.ModRoot();
-                mod.Check = Task.Run(() => files.FindInstalled(root, bundle));
+                mod.LocalCandidates = LocalCandidates(bundle);
+                var settings = mod.LocalCandidates.Length > 0 ? files.MissingSettings(bundle) : [];
+                if (settings.Count > 0)
+                {
+                    mod.WaitingSettings = true;
+                    transfers?.Request(settings);
+                    return;
+                }
+                StartCheck(mod);
+                return;
+            }
+            if (mod.WaitingSettings)
+            {
+                if (!arrived && !retry) return;
+                var settings = files.MissingSettings(mod.Bundle);
+                if (settings.Count > 0)
+                {
+                    if (retry) transfers?.Request(settings);
+                    return;
+                }
+                mod.WaitingSettings = false;
+                StartCheck(mod);
                 return;
             }
             if (mod.Check is { } check)
             {
                 if (!check.IsCompleted) return;
                 mod.Check = null;
-                if (check.Result is { } already)
+                // Tu pareja cambió de opciones mientras se comparaba: se vuelve a comparar con las nuevas.
+                if (!PartnerOpCodec.SameOptions(mod.CheckedOptions, mod.Op.Options))
                 {
-                    FinishIncoming(directory, mod, already, isNew: false);
+                    StartCheck(mod);
+                    return;
+                }
+                if (check.Result.Directory is { } already)
+                {
+                    FinishIncoming(directory, mod, already, isNew: false, yours: check.Result.Yours);
                     return;
                 }
                 var missing = files.Missing(mod.Bundle);
@@ -889,7 +1021,7 @@ public sealed class PartnerLink : IDisposable
     }
 
     // El mod ya está en tu carpeta de Penumbra: se registra (en la carpeta DressUpWFriends) y te lo pones.
-    private void FinishIncoming(string directory, Incoming mod, string installedAs, bool isNew)
+    private void FinishIncoming(string directory, Incoming mod, string installedAs, bool isNew, bool yours = false)
     {
         incoming.Remove(directory);
         RemovePreview(directory, mod, redraw: false); // DressWithMod vuelve a dibujar al personaje
@@ -908,8 +1040,16 @@ public sealed class PartnerLink : IDisposable
             Tell($"Added \"{mod.Bundle.Name}\" to your Penumbra for this session (folder {SortFolder}).", false);
         }
         installedFromPartner[directory] = installedAs;
+        if (yours)
+        {
+            yourCopies[directory] = (mod.Ref, mod.Bundle!, mod.Op.Options);
+            Tell($"You already have \"{mod.Bundle!.Name}\": using yours, nothing to download.", false);
+            Reply($"Your partner already has \"{mod.Bundle.Name}\": nothing to send.", false);
+        }
 
         if (localPlayer() is not { } me) return;
+        // Tu copia ya no sirve con estas opciones: se deja de usar para que no choque con la de tu pareja.
+        if (mod.ReplacesLocal is { } old && old != installedAs) dresser.DropMod(me.Index, old);
         var op = mod.Op with { Directory = installedAs, Bundle = null };
         var result = op.OptionsOnly
             ? dresser.ChangeModOptions(me.Index, new ModRef(op.Directory, op.Name), op.Options ?? new Dictionary<string, IReadOnlyList<string>>())

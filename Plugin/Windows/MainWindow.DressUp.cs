@@ -235,8 +235,16 @@ public sealed partial class MainWindow
                 {
                     var active = dresser.IsModActive(match.Mod.Directory);
                     var items = match.Items.Count == 1 ? match.Items[0].Name : $"{match.Items.Count} items";
+                    // Dressing your partner: the mods they have too stand out (they won't need to download them).
+                    var both = dressPartner && link.PartnerHasMod(match.Mod.Directory, match.Mod.Name);
+                    if (both) ImGui.PushStyleColor(ImGuiCol.Text, Theme.Good);
                     if (ImGui.Selectable($"{match.Mod.Name}{(active ? "  (on)" : "")}###mod{match.Mod.Directory}", openMod == match.Mod))
                         OpenMod(match.Mod, match.Items);
+                    if (both)
+                    {
+                        ImGui.PopStyleColor();
+                        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Your partner has this mod too.\nIf it's the same version, nothing needs to be sent.");
+                    }
                     ImGui.SameLine();
                     ImGui.TextColored(Grey, $"  {items}");
                 }

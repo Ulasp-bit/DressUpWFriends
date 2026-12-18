@@ -38,6 +38,16 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
     public IReadOnlyList<WornMod> WornMods =>
         ownMods.Values.Select(m => new WornMod(m.Mod, m.Options, ModPriority(m.Mod.Directory))).ToList();
 
+    // Deja de usar un mod que pusimos (por ejemplo, tu copia de un mod de tu pareja que ya no sirve).
+    public void DropMod(int objectIndex, string modDirectory)
+    {
+        if (!ownMods.Remove(modDirectory)) return;
+        activeMods.Remove(modDirectory);
+        priorities.Remove(modDirectory);
+        try { penumbra.RemoveOurTemporaryMod(objectIndex, modDirectory); }
+        catch (Exception) { /* Penumbra descargado: sus ajustes temporales ya no existen. */ }
+    }
+
     // En un choque entre mods puestos, que este se vea: sube su prioridad por encima de los demás.
     public ActionResult PreferMod(int objectIndex, ModRef mod)
     {

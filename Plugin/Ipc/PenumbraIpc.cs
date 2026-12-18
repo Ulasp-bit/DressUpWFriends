@@ -34,6 +34,7 @@ public sealed class PenumbraIpc(IDalamudPluginInterface pi)
     private readonly GetAvailableModSettings getAvailableModSettings = new(pi);
     private readonly SetTemporaryModSettingsPlayer setTemporaryModSettings = new(pi);
     private readonly RemoveAllTemporaryModSettings removeAllTemporaryModSettings = new(pi);
+    private readonly RemoveTemporaryModSettingsPlayer removeTemporaryModSettings = new(pi);
     private readonly RedrawObject redrawObject = new(pi);
     private readonly GetModDirectory getModDirectory = new(pi);
     private readonly AddTemporaryMod addTemporaryMod = new(pi);
@@ -181,6 +182,13 @@ public sealed class PenumbraIpc(IDalamudPluginInterface pi)
     // Quita todos nuestros ajustes temporales de una colección (no toca los de otros plugins).
     public PenumbraApiEc RemoveOurTemporaryMods(Guid collection) =>
         removeAllTemporaryModSettings.Invoke(collection, Key);
+
+    // Quita nuestro ajuste temporal de un solo mod (vuelve a como lo tienes en tu colección).
+    public PenumbraApiEc RemoveOurTemporaryMod(int objectIndex, string modDirectory) =>
+        removeTemporaryModSettings.Invoke(objectIndex, modDirectory, Key, string.Empty);
+
+    // Todos tus mods: carpeta → nombre.
+    public Dictionary<string, string> ModNames() => getModList.Invoke();
 
     // Vuelve a cargar el personaje para que se vean los archivos del mod.
     public void Redraw(int objectIndex) => redrawObject.Invoke(objectIndex);

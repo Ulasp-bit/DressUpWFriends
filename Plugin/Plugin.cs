@@ -109,6 +109,7 @@ public sealed class Plugin : IDalamudPlugin
             {
                 var result = penumbra.LoadModCatalog(loaded.Items);
                 modCatalog = result;
+                link.ResendModList();
                 Log.Information($"Found {result.Count} Penumbra mods that change gear.");
             }
             catch (Exception e)

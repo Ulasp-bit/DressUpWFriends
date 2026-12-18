@@ -149,6 +149,15 @@ public sealed class SettingsWindow : Window
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Off: you keep the outfit after the session.\nIf you choose not to save the look, you always go back to your own look.");
 
+        var share = config.ShareModMatches;
+        if (ImGui.Checkbox("Show your partner which mods you both have", ref share))
+        {
+            config.ShareModMatches = share;
+            save();
+        }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Your partner sees the mods you both have highlighted in their list.\nYour mod names are never sent: they can only check names of mods they have themselves.");
+
         var bringBack = config.BringBackModsOnRevert;
         if (ImGui.Checkbox("Restore Glamourer's temporary mods on revert", ref bringBack))
         {
