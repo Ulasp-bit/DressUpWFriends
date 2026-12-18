@@ -44,6 +44,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         if (!ownMods.Remove(modDirectory)) return;
         activeMods.Remove(modDirectory);
         priorities.Remove(modDirectory);
+        foreach (var slot in modBySlot.Where(m => m.Value == modDirectory).Select(m => m.Key).ToList()) modBySlot.Remove(slot);
         try { penumbra.RemoveOurTemporaryMod(objectIndex, modDirectory); }
         catch (Exception) { /* Penumbra descargado: sus ajustes temporales ya no existen. */ }
     }
@@ -125,9 +126,50 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         if (EnableMod(objectIndex, mod, options) is { } error) return error;
 
         var result = Dress(objectIndex, slot, itemId, dye1, dye2);
+        if (!result.IsError) modBySlot[slot] = mod.Directory;
         // Si la prenda ya estaba puesta, Glamourer no redibuja: hay que hacerlo para cargar los archivos del mod.
         penumbra.Redraw(objectIndex);
         return result.IsError ? result : new ActionResult($"Wearing it with \"{mod.Name}\".", false);
+    }
+
+    // Qué mod se puso con cada pieza (para dejar de usarlo si esa pieza se revierte).
+    private readonly Dictionary<EquipSlot, string> modBySlot = [];
+
+    // Vuelve una sola pieza a como estaba antes del primer cambio: la prenda, sus tintes, sus tintes
+    // avanzados y, si se puso con un mod que ninguna otra pieza usa, deja de usar ese mod.
+    public ActionResult RevertSlot(int objectIndex, EquipSlot slot)
+    {
+        if (snapshot.Original is not { } original) return new ActionResult("This piece hasn't changed.", false);
+        Newtonsoft.Json.Linq.JObject? state;
+        try { state = GlamourerShare.Decode(original); }
+        catch (Exception) { state = null; }
+        if (state is null || !GlamourerStateReader.ReadEquipment(state).TryGetValue(slot, out var before))
+            return new ActionResult("Could not read how this piece was.", true);
+
+        var ours = touchedRows.Where(r => r.Slot == slot).ToList();
+        if (ours.Count > 0)
+        {
+            glamourer.ApplyMaterials(objectIndex, AdvancedDyeJson.Revert(ours));
+            foreach (var row in ours)
+            {
+                touchedRows.Remove(row);
+                dyedOn.Remove(row);
+            }
+        }
+        var ec = glamourer.Dress(objectIndex, slot, before.ItemId, before.Dye1, before.Dye2);
+        // Los tintes avanzados que ya tenía esa pieza (por ejemplo, de un diseño de Glamourer).
+        var theirs = AdvancedDyeJson.Read(state).Where(r => r.Key.Slot == slot).ToDictionary(r => r.Key, r => r.Value);
+        if (theirs.Count > 0) glamourer.ApplyMaterials(objectIndex, AdvancedDyeJson.Apply(theirs));
+
+        if (SlotRevert.ModToDrop(modBySlot, slot) is { } mod)
+        {
+            DropMod(objectIndex, mod);
+            penumbra.Redraw(objectIndex);
+        }
+        modBySlot.Remove(slot);
+
+        if (ec is not (GlamourerApiEc.Success or GlamourerApiEc.NothingDone)) return new ActionResult(GlamourerIpc.Describe(ec), true);
+        return new ActionResult($"{slot.DisplayName()} is back to how it was.", false);
     }
 
     public ActionResult RevertAll(int objectIndex)
@@ -429,6 +471,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         activeMods.Clear();
         ownMods.Clear();
         priorities.Clear();
+        modBySlot.Clear();
         return true;
     }
 }

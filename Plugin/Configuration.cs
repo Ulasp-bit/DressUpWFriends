@@ -35,6 +35,9 @@ public sealed class Configuration : IPluginConfiguration
     // Mandar a tu pareja las huellas de tus mods, para que vea resaltados los que tienen los dos.
     public bool ShareModMatches { get; set; } = true;
 
+    // Lo máximo que se descarga de tu pareja en una sesión, en GB (para que nadie te llene el disco).
+    public int MaxDownloadGb { get; set; } = 10;
+
     // Al terminar la sesión, preguntar si guardar el look (si no, se descarta lo de la pareja).
     public bool AskToSaveOnEnd { get; set; } = true;
 

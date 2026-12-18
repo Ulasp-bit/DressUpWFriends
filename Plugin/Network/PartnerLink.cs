@@ -280,8 +280,55 @@ public sealed class PartnerLink : IDisposable
     }
 
     // Lo que falta por recibir y lo que se está mandando, para mostrarlo.
-    public (int Files, long Bytes, int Sending, bool LimitReached) TransferStatus =>
-        transfers is { } t ? (t.Pending.Files, t.Pending.Bytes, t.Uploading, t.LimitReached) : (0, 0, 0, false);
+    public (int Files, long Bytes, int Sending, DownloadBlock Blocked) TransferStatus =>
+        transfers is { } t ? (t.Pending.Files, t.Pending.Bytes, t.Uploading, t.Blocked) : (0, 0, 0, DownloadBlock.None);
+
+    public const long Gigabyte = 1024L * 1024 * 1024;
+
+    // Lo que queda libre en el disco donde caen los archivos (la caché y la carpeta de Penumbra; el menor).
+    private long FreeBytes()
+    {
+        var free = long.MaxValue;
+        foreach (var folder in new[] { files.CacheDir, penumbra.ModRoot() })
+        {
+            try
+            {
+                if (Path.GetPathRoot(Path.GetFullPath(folder)) is { Length: > 0 } drive) free = Math.Min(free, new DriveInfo(drive).AvailableFreeSpace);
+            }
+            catch (Exception) { /* sin acceso a ese disco: no se limita por él */ }
+        }
+        return free;
+    }
+
+    // Por qué no se pudo descargar un mod, para decírtelo.
+    private string BlockedMessage(string modName) => transfers?.Blocked switch
+    {
+        DownloadBlock.DiskSpace => $"\"{modName}\" wasn't downloaded: your disk would have less than {FileTransfers.MinFreeBytes / Gigabyte} GB free.",
+        _ => $"\"{modName}\" wasn't downloaded: this session reached your download limit ({config.MaxDownloadGb} GB). You can raise it in Settings.",
+    };
+
+    // Cancela todo lo que va y viene (lo que se descarga, lo que se envía y los mods por llegar) y se lo
+    // dice a tu pareja para que haga lo mismo. fromPartner: lo pidió tu pareja (no se le vuelve a avisar).
+    public void CancelTransfers(bool fromPartner = false)
+    {
+        if (transfers is null && incoming.Count == 0 && preparing.Count == 0) return;
+        transfers?.CancelDownloads();
+        transfers?.CancelUploads();
+        foreach (var (directory, pending) in incoming)
+        {
+            RemovePreview(directory, pending, redraw: true);
+            if (pending is { Install: { } install, TempFolder: { } temp }) abandonedInstalls.Add((install, temp));
+        }
+        incoming.Clear();
+        preparing.Clear();
+        sentBundles.Clear(); // la próxima vez se manda la lista del mod otra vez
+        if (fromPartner) Tell("Your partner cancelled the mod transfers.", false);
+        else
+        {
+            Send("cancel", new JObject());
+            Tell("Cancelled the mod transfers.", false);
+        }
+    }
 
     private IReadOnlyDictionary<string, IReadOnlyList<string>> MyCurrentOptions(string directory) =>
         localPlayer() is { } me && penumbra.GetOptions(me.Index, directory) is { } selection
@@ -320,7 +367,8 @@ public sealed class PartnerLink : IDisposable
         if (transfers is null && session.Transport is IBlobTransport blobs)
         {
             var current = session;
-            transfers = new FileTransfers(blobs, current.SendAsync, files, (e, m) => log.Warning(e, m));
+            transfers = new FileTransfers(blobs, current.SendAsync, files, (e, m) => log.Warning(e, m),
+                maxSessionBytes: () => Math.Max(1, config.MaxDownloadGb) * Gigabyte, freeBytes: FreeBytes);
             transfers.FileArrived += () => fileArrived = true;
         }
         TickFiles();
@@ -386,6 +434,9 @@ public sealed class PartnerLink : IDisposable
             case "have" when partnerConfirmed:
                 PartnerMods = ModFingerprints.FromJson(message.Data) ?? ModFingerprints.Empty;
                 partnerHas.Clear();
+                break;
+            case "cancel" when Ready:
+                CancelTransfers(fromPartner: true);
                 break;
             case "look" when Ready:
                 PartnerLook = ReadLook(message.Data);
@@ -477,6 +528,7 @@ public sealed class PartnerLink : IDisposable
             BodyOp { ProfileJson: { } json } => dresser.SetBodyFromPartner(index, json),
             BodyOp => dresser.ResetBody(),
             RevertOp => dresser.RevertAll(index),
+            RevertSlotOp s => dresser.RevertSlot(index, s.Slot),
             PreferModOp p => dresser.PreferMod(index, new ModRef(p.Directory, p.Name)),
             _ => new ActionResult("Unknown change.", true),
         };
@@ -490,6 +542,7 @@ public sealed class PartnerLink : IDisposable
             BodyOp { ProfileJson: not null } => "Updated your partner's body.",
             BodyOp => "Your partner is back to their own body.",
             RevertOp => "Your partner is back to how they were.",
+            RevertSlotOp s => $"Your partner's {s.Slot.DisplayName().ToLowerInvariant()} is back to how it was.",
             PreferModOp p => $"\"{p.Name}\" shows on your partner now.",
             _ => result.Message,
         });
@@ -971,7 +1024,11 @@ public sealed class PartnerLink : IDisposable
                 if (missing.Count == 0) arrived = true; // ya estaba todo en la caché: a instalar
                 else
                 {
-                    transfers?.Request(missing);
+                    if (transfers?.Request(missing) == false)
+                    {
+                        FailIncoming(directory, mod, BlockedMessage(mod.Bundle.Name));
+                        return;
+                    }
                     Tell($"Downloading \"{mod.Bundle.Name}\" ({Megabytes(missing.Sum(m => m.Size))})...", false);
                     return;
                 }
@@ -982,7 +1039,8 @@ public sealed class PartnerLink : IDisposable
                 var missing = files.Missing(mod.Bundle);
                 if (missing.Count > 0)
                 {
-                    if (retry) transfers?.Request(missing); // por si algo falló, se vuelve a pedir
+                    if (retry && transfers?.Request(missing) == false) // por si algo falló, se vuelve a pedir
+                        FailIncoming(directory, mod, BlockedMessage(mod.Bundle.Name));
                     return;
                 }
                 mod.Downloading = false;

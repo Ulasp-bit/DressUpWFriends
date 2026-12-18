@@ -13,6 +13,9 @@ public sealed class FileStore
     public const long DefaultMaxCacheBytes = 5L * 1024 * 1024 * 1024;
 
     private readonly string cacheDir;
+
+    // Carpeta de la caché (para ver cuánto espacio libre queda en ese disco).
+    public string CacheDir => cacheDir;
     private readonly ConcurrentDictionary<string, string> cached = new();   // hash → archivo en la caché
     private readonly ConcurrentDictionary<string, string> local = new();    // hash → archivo de tus mods
     private readonly ConcurrentDictionary<string, (long Size, DateTime Time, string Hash)> hashes = new(); // ruta → hash ya calculado

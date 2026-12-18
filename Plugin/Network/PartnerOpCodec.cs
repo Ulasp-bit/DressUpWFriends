@@ -28,6 +28,9 @@ public sealed record BodyOp(string? ProfileJson) : PartnerOp;
 
 public sealed record RevertOp : PartnerOp;
 
+// Volver una sola pieza a como estaba antes de la sesión.
+public sealed record RevertSlotOp(EquipSlot Slot) : PartnerOp;
+
 // En un choque entre dos mods puestos, que este se vea.
 public sealed record PreferModOp(string Directory, string Name) : PartnerOp;
 
@@ -52,6 +55,7 @@ public static class PartnerOpCodec
         BodyOp { ProfileJson: null } => PartnerOps.ResetBody,
         BodyOp => PartnerOps.SetBody,
         RevertOp => PartnerOps.RevertAll,
+        RevertSlotOp => PartnerOps.RevertSlot,
         PreferModOp => PartnerOps.PreferMod,
         _ => throw new ArgumentOutOfRangeException(nameof(op)),
     };
@@ -98,6 +102,9 @@ public static class PartnerOpCodec
                 json["dir"] = p.Directory;
                 json["name"] = p.Name;
                 break;
+            case RevertSlotOp r:
+                json["slot"] = r.Slot.ToString();
+                break;
             case BodyOp b when b.ProfileJson is not null:
                 json["profile"] = b.ProfileJson;
                 break;
@@ -121,6 +128,8 @@ public static class PartnerOpCodec
                 PartnerOps.SetBody => Str(json["profile"], MaxProfileChars) is { Length: > 0 } p ? new BodyOp(p) : null,
                 PartnerOps.ResetBody => new BodyOp(null),
                 PartnerOps.RevertAll => new RevertOp(),
+                PartnerOps.RevertSlot => Str(json["slot"]) is { } s && Enum.TryParse<EquipSlot>(s, out var slot) && Enum.IsDefined(slot)
+                    && !int.TryParse(s, out _) ? new RevertSlotOp(slot) : null,
                 PartnerOps.PreferMod => Str(json["dir"]) is { Length: > 0 } dir && Str(json["name"]) is { } name ? new PreferModOp(dir, name) : null,
                 _ => null,
             };

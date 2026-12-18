@@ -132,7 +132,7 @@ public sealed partial class MainWindow
             return;
         }
 
-        var (waiting, bytes, sending, limit) = link.TransferStatus;
+        var (waiting, bytes, sending, blocked) = link.TransferStatus;
         var lines = 2f + (waiting > 0 ? 1 : 0) + (sending > 0 ? 1 : 0);
         if (BeginCard("##partnerCard", lines))
         {
@@ -164,7 +164,15 @@ public sealed partial class MainWindow
         }
         ImGui.EndChild();
         // Fuera de la tarjeta (de alto fijo) para que pueda ocupar varias líneas.
-        if (limit) Wrapped(Red, "Your partner's mods passed the 2 GB limit for this session; some won't show.");
+        if (waiting > 0 || sending > 0)
+        {
+            if (ImGui.Button("Cancel transfers")) link.CancelTransfers();
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Stop sending and receiving mods now. Your partner is told too.");
+        }
+        if (blocked == DownloadBlock.SessionLimit)
+            Wrapped(Red, $"Some mods weren't downloaded: this session reached your download limit ({config.MaxDownloadGb} GB). You can raise it in Settings.");
+        else if (blocked == DownloadBlock.DiskSpace)
+            Wrapped(Red, $"Some mods weren't downloaded: your disk would have less than {FileTransfers.MinFreeBytes / PartnerLink.Gigabyte} GB free.");
     }
     private void LeaveSession()
     {

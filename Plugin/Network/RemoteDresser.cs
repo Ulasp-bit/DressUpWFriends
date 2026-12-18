@@ -69,6 +69,8 @@ public sealed class RemoteDresser(PartnerLink link, CustomizePlusIpc customizePl
         return link.SendOp(new RevertOp());
     }
 
+    public ActionResult RevertSlot(int objectIndex, EquipSlot slot) => link.SendOp(new RevertSlotOp(slot));
+
     public Guid? BodyProfileId { get; private set; }
     public float BodyScale { get; private set; } = 1f;
     public bool HasBodyChanges => body is not null;

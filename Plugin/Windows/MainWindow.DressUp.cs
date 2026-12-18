@@ -137,6 +137,20 @@ public sealed partial class MainWindow
         ImGui.TextColored(Theme.Lilac, selectedSlot.DisplayName().ToUpperInvariant());
         ImGui.SameLine();
         ImGui.TextColored(Grey, currentItem?.Name ?? "Nothing");
+
+        // Revertir solo esta pieza, a la derecha del título.
+        var size = ImGui.GetFrameHeight();
+        ImGui.SameLine(ImGui.GetContentRegionMax().X - size);
+        ImGui.SetCursorPosY(ImGui.GetCursorPosY() - ImGui.GetStyle().FramePadding.Y);
+        ImGui.BeginDisabled(!dresser.HasChanges);
+        if (ImGuiComponents.IconButton("##revertSlot", FontAwesomeIcon.UndoAlt, new Vector2(size, size)))
+        {
+            Report(dresser.RevertSlot(index, selectedSlot));
+            RefreshWorn();
+        }
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip($"Revert only the {selectedSlot.DisplayName().ToLowerInvariant()}: back to how it was before your first change.");
         ImGui.Spacing();
 
         // Secciones plegables, en el mismo orden de siempre: tintes, prenda y, si hay mod, sus opciones.

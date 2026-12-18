@@ -149,6 +149,13 @@ public sealed class SettingsWindow : Window
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Off: you keep the outfit after the session.\nIf you choose not to save the look, you always go back to your own look.");
 
+        var maxGb = config.MaxDownloadGb;
+        ImGui.SetNextItemWidth(200 * ImGuiHelpers.GlobalScale);
+        if (ImGui.SliderInt("Max download per session", ref maxGb, 1, 50, "%d GB")) config.MaxDownloadGb = Math.Clamp(maxGb, 1, 50);
+        if (ImGui.IsItemDeactivatedAfterEdit()) save(); // al soltar, no en cada cuadro mientras se arrastra
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("The most mod files your partner can send you in one session.\nWhatever you choose, nothing is downloaded if your disk would have less than 5 GB free.");
+
         var share = config.ShareModMatches;
         if (ImGui.Checkbox("Show your partner which mods you both have", ref share))
         {

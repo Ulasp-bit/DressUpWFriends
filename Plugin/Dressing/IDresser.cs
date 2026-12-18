@@ -29,6 +29,8 @@ public interface IDresser
     ActionResult ResetAdvancedDyes(int objectIndex, IReadOnlyCollection<MaterialRow> rows);
 
     ActionResult RevertAll(int objectIndex);
+    // Una sola pieza a como estaba antes del primer cambio.
+    ActionResult RevertSlot(int objectIndex, EquipSlot slot);
 
     Guid? BodyProfileId { get; }
     float BodyScale { get; }

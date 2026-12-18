@@ -15,6 +15,7 @@ public static class PartnerOps
     public const string SetBody = "setBody";             // perfil de C+ completo (ya armado por la pareja)
     public const string ResetBody = "resetBody";
     public const string RevertAll = "revertAll";
+    public const string RevertSlot = "revertSlot";       // una sola pieza a como estaba
 }
 
 // Qué le dejas cambiarte a tu pareja. Cada orden que llega se comprueba aquí: si no está permitida
@@ -35,7 +36,7 @@ public sealed record Permissions
         PartnerOps.Dye or PartnerOps.SetAdvancedDyes or PartnerOps.ResetAdvancedDyes => Dyes,
         PartnerOps.DressWithMod or PartnerOps.ModOptions or PartnerOps.PreferMod => Mods,
         PartnerOps.SetBody or PartnerOps.ResetBody => Body,
-        PartnerOps.RevertAll => true,
+        PartnerOps.RevertAll or PartnerOps.RevertSlot => true,
         _ => false,
     };
 

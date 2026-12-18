@@ -13,11 +13,21 @@ namespace DressUpWFriends.Plugin.Network;
 // comprueba el SHA-256 antes de guardarlo.
 // Solo se mandan archivos que ya están en un paquete tuyo o en tu caché: pedir otra cosa de tu PC
 // no es posible. Todo esto corre fuera del hilo del juego.
+// Por qué no se descargó algo.
+public enum DownloadBlock
+{
+    None,
+    SessionLimit, // ya se descargó lo máximo que elegiste para la sesión
+    DiskSpace,    // el disco quedaría casi lleno
+}
+
 public sealed class FileTransfers : IDisposable
 {
     public const int MaxPerRequest = ModPack.MaxFiles;
-    // Lo máximo que se descarga en una sesión (para que nadie te llene el disco).
-    public const long MaxSessionBytes = 2L * 1024 * 1024 * 1024;
+    // Lo máximo que se descarga en una sesión si no se elige otra cosa (se cambia en los ajustes).
+    public const long DefaultMaxSessionBytes = 10L * 1024 * 1024 * 1024;
+    // Nunca se descarga si al disco le quedarían menos de esto libres (cuenta la caché y la copia en Penumbra).
+    public const long MinFreeBytes = 5L * 1024 * 1024 * 1024;
     // Cuántos archivos se envían a la vez (cada uno espera varios mensajes antes de empezar a subir).
     public const int DefaultParallelUploads = 8;   // medido: 3→12 a la vez bajó 24 MB de 5.5 s a 4.8 s
     private static readonly TimeSpan AcceptTimeout = TimeSpan.FromMinutes(10);
@@ -27,6 +37,11 @@ public sealed class FileTransfers : IDisposable
     private readonly FileStore store;
     private readonly Action<Exception, string> log;
     private readonly CancellationTokenSource stop = new();
+    private readonly Func<long> maxSessionBytes;
+    private readonly Func<long> freeBytes;
+    // Se cambian al cancelar: lo que estaba en curso se corta y lo nuevo sigue con uno nuevo.
+    private CancellationTokenSource downloadStop;
+    private CancellationTokenSource uploadStop;
     private readonly SemaphoreSlim uploadSlots;
 
     private readonly ConcurrentDictionary<string, (long Size, string Extension)> wanted = new();
@@ -42,14 +57,18 @@ public sealed class FileTransfers : IDisposable
     // archivo que falla y se vuelve a pedir no se cuenta dos veces.
     private long committedBytes;
 
-    // Ya se pidió el máximo de la sesión: no se piden más archivos.
-    public bool LimitReached { get; private set; }
+    // Lo último que no se pudo pedir y por qué (None = todo bien).
+    public DownloadBlock Blocked { get; private set; }
     private long sentBytes;
 
     public FileTransfers(IBlobTransport blobs, Func<string, JObject, Task> sendSecure, FileStore store, Action<Exception, string> log,
-        int parallelUploads = DefaultParallelUploads)
+        int parallelUploads = DefaultParallelUploads, Func<long>? maxSessionBytes = null, Func<long>? freeBytes = null)
     {
         uploadSlots = new SemaphoreSlim(parallelUploads);
+        this.maxSessionBytes = maxSessionBytes ?? (() => DefaultMaxSessionBytes);
+        this.freeBytes = freeBytes ?? (() => long.MaxValue);
+        downloadStop = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+        uploadStop = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
         this.blobs = blobs;
         this.sendSecure = sendSecure;
         this.store = store;
@@ -68,25 +87,68 @@ public sealed class FileTransfers : IDisposable
     public int Uploading => serving.Count;
 
     // Pide los archivos que falten (los que ya se pidieron no se vuelven a pedir).
-    public void Request(IEnumerable<(string Hash, long Size, string Extension)> files)
+    // Devuelve false si algo no se pidió (por el límite de la sesión o el espacio en disco: ver Blocked).
+    public bool Request(IEnumerable<(string Hash, long Size, string Extension)> files)
     {
         var fresh = new List<(string Hash, long Size)>();
         var used = Interlocked.Read(ref committedBytes) + wanted.Values.Sum(w => w.Size);
+        var limit = maxSessionBytes();
+        long free;
+        try { free = freeBytes(); }
+        catch (Exception) { free = long.MaxValue; }
+        long adding = 0;
+        var all = true;
         foreach (var (hash, size, extension) in files)
         {
             if (store.Has(hash) || requested.ContainsKey(hash)) continue;
             var counted = wanted.ContainsKey(hash); // ya se esperaba (falló y se vuelve a pedir)
-            if (!counted && used + size > MaxSessionBytes)
+            if (!counted && used + size > limit)
             {
-                LimitReached = true;
+                Blocked = DownloadBlock.SessionLimit;
+                all = false;
                 continue;
             }
-            if (!counted) used += size;
+            // Cada archivo ocupa el doble: en la caché y en la copia del mod en Penumbra.
+            if (!counted && free != long.MaxValue && free - 2 * (adding + size) < MinFreeBytes)
+            {
+                Blocked = DownloadBlock.DiskSpace;
+                all = false;
+                continue;
+            }
+            if (!counted)
+            {
+                used += size;
+                adding += size;
+            }
             wanted[hash] = (size, extension);
             if (requested.TryAdd(hash, 0)) fresh.Add((hash, size));
         }
         foreach (var chunk in fresh.Chunk(MaxPerRequest))
             _ = Run(() => sendSecure("need", new JObject { ["files"] = new JArray(chunk.Select(f => f.Hash)) }), "Could not ask for files.");
+        if (all) Blocked = DownloadBlock.None;
+        return all;
+    }
+
+    // Cancela todo lo que se estaba descargando y lo que faltaba por pedir.
+    public void CancelDownloads()
+    {
+        var old = downloadStop;
+        downloadStop = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+        old.Cancel();
+        old.Dispose();
+        wanted.Clear();
+        requested.Clear();
+        Blocked = DownloadBlock.None;
+    }
+
+    // Cancela lo que se estaba enviando y lo que estaba en cola.
+    public void CancelUploads()
+    {
+        var old = uploadStop;
+        uploadStop = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+        old.Cancel();
+        old.Dispose();
+        foreach (var waiting in accepted.Values) waiting.TrySetCanceled();
     }
 
     // Olvida lo que se estaba esperando (ya no hace falta).
@@ -150,6 +212,7 @@ public sealed class FileTransfers : IDisposable
 
     private async Task Download(string transferId, string hash, byte[] key, long size, long plainSize, string extension)
     {
+        var cancel = downloadStop.Token;
         var part = store.NewPartFile();
         var success = false;
         try
@@ -159,8 +222,8 @@ public sealed class FileTransfers : IDisposable
             await blobs.DownloadAsync(transferId, token, async body =>
             {
                 await using var output = File.Create(part);
-                got = await BlobCrypto.DecryptAsync(new CountingStream(body, n => Interlocked.Add(ref receivedBytes, n)), size, output, key, stop.Token);
-            }, stop.Token);
+                got = await BlobCrypto.DecryptAsync(new CountingStream(body, n => Interlocked.Add(ref receivedBytes, n)), size, output, key, cancel);
+            }, cancel);
 
             if (got != hash) throw new CryptographicException("The file did not match its hash.");
             store.Commit(part, hash, extension);
@@ -169,11 +232,11 @@ public sealed class FileTransfers : IDisposable
             success = true;
             FileArrived?.Invoke();
         }
-        catch (Exception e) when (!stop.IsCancellationRequested)
+        catch (Exception e) when (!cancel.IsCancellationRequested)
         {
             log(e, "A file from your partner could not be downloaded.");
         }
-        catch (Exception) { /* se terminó la sesión */ }
+        catch (Exception) { /* se canceló o se terminó la sesión */ }
         finally
         {
             downloading.TryRemove(hash, out _);
@@ -189,9 +252,16 @@ public sealed class FileTransfers : IDisposable
     {
         var waiting = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         string? transferId = null;
-        await uploadSlots.WaitAsync(stop.Token).ConfigureAwait(false);
+        var cancel = uploadStop.Token;
+        try { await uploadSlots.WaitAsync(cancel).ConfigureAwait(false); }
+        catch (OperationCanceledException)
+        {
+            serving.TryRemove(hash, out _);
+            return;
+        }
         try
         {
+            cancel.ThrowIfCancellationRequested();
             var plainSize = new FileInfo(path).Length;
             var cipherSize = BlobCrypto.CipherSize(plainSize);
             var key = BlobCrypto.NewKey();
@@ -201,14 +271,14 @@ public sealed class FileTransfers : IDisposable
             accepted[transferId] = waiting;
             await sendSecure("file", new JObject { ["id"] = transferId, ["h"] = hash, ["k"] = Convert.ToBase64String(key) });
 
-            var token = await waiting.Task.WaitAsync(AcceptTimeout, stop.Token);
+            var token = await waiting.Task.WaitAsync(AcceptTimeout, cancel);
             await blobs.UploadAsync(transferId, token, cipherSize, async request =>
             {
                 await using var source = File.OpenRead(path);
-                await BlobCrypto.EncryptAsync(source, plainSize, new CountingStream(request, n => Interlocked.Add(ref sentBytes, n)), key, stop.Token);
-            }, stop.Token);
+                await BlobCrypto.EncryptAsync(source, plainSize, new CountingStream(request, n => Interlocked.Add(ref sentBytes, n)), key, cancel);
+            }, cancel);
         }
-        catch (Exception e) when (!stop.IsCancellationRequested && e is not TimeoutException)
+        catch (Exception e) when (!cancel.IsCancellationRequested && e is not TimeoutException)
         {
             log(e, "A file could not be sent to your partner.");
         }

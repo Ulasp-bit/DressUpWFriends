@@ -38,7 +38,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly PartnerLink link;
     private readonly SettingsWindow settingsWindow;
     private bool wasReady;
-    private readonly TransferNotifications transferNotifications = new();
+    private readonly TransferNotifications transferNotifications;
     private readonly TemporaryMods temporaryMods;
 
     // Se llena en segundo plano; "volatile" para que el hilo de la UI vea el valor nuevo en cuanto esté listo.
@@ -57,6 +57,7 @@ public sealed class Plugin : IDalamudPlugin
         temporaryMods = new TemporaryMods(config, () => PluginInterface.SavePluginConfig(config), penumbra);
         link = new PartnerLink(config, () => PluginInterface.SavePluginConfig(config), glamourer, customizePlus, dresser, penumbra, fileStore, temporaryMods, Log,
             LocalPlayer, NearbyPlayers);
+        transferNotifications = new TransferNotifications(() => link.CancelTransfers());
         Framework.Update += OnFrameworkUpdate;
         ClientState.Logout += OnLogout;
 
