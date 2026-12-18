@@ -91,4 +91,13 @@ public class BodyProfileTests
         Assert.True((bool)bone["PropagateScale"]!);
         Assert.Null(bone["Extra"]);
     }
+
+    [Theory]
+    [InlineData(1.003f, 1f)]   // el deslizador dice "100%": es tu tamaño normal (así se quita el perfil temporal)
+    [InlineData(0.996f, 1f)]
+    [InlineData(1.02f, 1.02f)]
+    [InlineData(0.2f, BodyProfile.MinScale)]
+    [InlineData(float.NaN, 1f)]
+    public void Scale_that_shows_as_100_percent_is_exactly_normal(float input, float expected) =>
+        Assert.Equal(expected, BodyProfile.ClampScale(input));
 }

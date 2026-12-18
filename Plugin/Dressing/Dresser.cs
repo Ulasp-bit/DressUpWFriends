@@ -86,6 +86,8 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
 
     // Perfil temporal de Customize+ que pusimos (en qué personaje), o null si no hay.
     private int? bodyIndex;
+    // Id del perfil temporal que pusimos en C+: se borra por id (borrar "por personaje" no siempre lo quita).
+    private Guid? bodyProfileTempId;
 
     // El perfil que tenía el personaje antes del primer cambio de cuerpo (null = ninguno).
     private string? bodyOriginal;
@@ -393,17 +395,31 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
             if (bodyIndex is { } index)
             {
                 bodyIndex = null;
-                customizePlus.DeleteTemporaryProfile(index);
+                RemoveBodyProfile(index);
             }
             return new ActionResult("Back to your own body.", false);
         }
 
-        var ec = customizePlus.SetTemporaryProfile(objectIndex, BodyProfile.WithOverallScale(body!.ToJson(), BodyScale));
+        var (ec, id) = customizePlus.SetTemporaryProfileWithId(objectIndex, BodyProfile.WithOverallScale(body!.ToJson(), BodyScale));
         if (ec != CustomizePlusIpc.Success) return new ActionResult(CustomizePlusIpc.Describe(ec), true);
         bodyIndex = objectIndex;
+        // Al reemplazarlo, C+ puede darle otro id: se guarda el último.
+        if (id is { } newId && newId != Guid.Empty) bodyProfileTempId = newId;
         return new ActionResult(message, false);
     }
 
+    // Quita nuestro perfil temporal de C+: por su id y, si no se pudo, por personaje.
+    private void RemoveBodyProfile(int objectIndex)
+    {
+        var removed = false;
+        if (bodyProfileTempId is { } id)
+        {
+            var code = customizePlus.DeleteTemporaryProfile(id);
+            removed = code == CustomizePlusIpc.Success;
+        }
+        bodyProfileTempId = null;
+        if (!removed) customizePlus.DeleteTemporaryProfile(objectIndex);
+    }
     private bool ResetBodyProfile()
     {
         BodyProfileId = null;
@@ -413,7 +429,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         bodyOriginal = null;
         if (bodyIndex is not { } index) return false;
         bodyIndex = null;
-        try { customizePlus.DeleteTemporaryProfile(index); }
+        try { RemoveBodyProfile(index); }
         catch (Exception) { /* C+ descargado: su perfil temporal ya no existe. */ }
         return true;
     }

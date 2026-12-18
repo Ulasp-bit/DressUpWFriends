@@ -53,7 +53,10 @@ public static class BodyProfile
         return Convert.ToBase64String(output.ToArray());
     }
 
-    public static float ClampScale(float scale) => float.IsNaN(scale) ? 1f : Math.Clamp(scale, MinScale, MaxScale);
+    // Lo que el deslizador muestra como "100%" es exactamente el tamaño normal (si no, quedaría un perfil
+    // temporal casi igual al tuyo en vez de quitarse).
+    public static float ClampScale(float scale) =>
+        float.IsNaN(scale) || Math.Abs(scale - 1f) < 0.005f ? 1f : Math.Clamp(scale, MinScale, MaxScale);
 
     // profileJson: El perfil base (de C+), o null para partir de cero. Si está roto, se ignora.
     public static string WithOverallScale(string? profileJson, float scale)
