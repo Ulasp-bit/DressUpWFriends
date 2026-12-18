@@ -7,7 +7,8 @@ namespace DressUpWFriends.Plugin.Windows;
 
 // Notificaciones propias, arriba a la derecha de la pantalla y con los colores del tema, mientras llegan
 // o se envían mods de la pareja. Se ven aunque la ventana del plugin esté cerrada; un clic las esconde y,
-// al terminar, se van solas a los pocos segundos. Se pueden apagar en los ajustes. La X cancela.
+// al terminar, se van solas a los pocos segundos. Se pueden apagar en los ajustes. La X esconde el aviso
+// y el botón "Cancel" cancela las transferencias.
 public sealed class TransferNotifications(Action cancelTransfers) : IDisposable
 {
     private readonly ToastLane receiving = new("Receiving mods from your partner", "Mods received.");
@@ -67,17 +68,13 @@ public sealed class TransferNotifications(Action cancelTransfers) : IDisposable
             ImGui.PopFont();
             ImGui.SameLine();
             ImGui.TextColored(Theme.Text, lane.Title);
-            // X para cancelar (mientras sigue en curso).
-            var overCancel = false;
-            if (!lane.Done)
-            {
-                ImGui.PushFont(UiBuilder.IconFont);
-                var x = FontAwesomeIcon.Times.ToIconString();
-                ImGui.SameLine(ImGui.GetContentRegionMax().X - ImGui.CalcTextSize(x).X);
-                ImGui.TextColored(Theme.TextSoft, x);
-                ImGui.PopFont();
-                overCancel = ImGui.IsItemHovered();
-            }
+            // X para esconder el aviso (la transferencia sigue).
+            ImGui.PushFont(UiBuilder.IconFont);
+            var x = FontAwesomeIcon.Times.ToIconString();
+            ImGui.SameLine(ImGui.GetContentRegionMax().X - ImGui.CalcTextSize(x).X);
+            ImGui.TextColored(Theme.TextSoft, x);
+            ImGui.PopFont();
+            var overHide = ImGui.IsItemHovered();
             ImGui.TextColored(Theme.TextSoft, lane.Text);
 
             ImGui.PushStyleColor(ImGuiCol.PlotHistogram, lane.Done ? Theme.Good : Theme.Violet);
@@ -85,19 +82,26 @@ public sealed class TransferNotifications(Action cancelTransfers) : IDisposable
             ImGui.ProgressBar(lane.Progress, new Vector2(-1, 6 * scale), "");
             ImGui.PopStyleColor(2);
 
+            // Botón para cancelar, mientras sigue en curso.
+            var overCancel = false;
+            if (!lane.Done)
+            {
+                const string label = "Cancel";
+                var buttonWidth = ImGui.CalcTextSize(label).X + ImGui.GetStyle().FramePadding.X * 2;
+                ImGui.SetCursorPosX(ImGui.GetContentRegionMax().X - buttonWidth);
+                if (ImGui.SmallButton($"{label}##{lane.Title}"))
+                {
+                    cancelTransfers();
+                    receiving.Cancel();
+                    sending.Cancel();
+                }
+                overCancel = ImGui.IsItemHovered();
+            }
+
             if (ImGui.IsWindowHovered())
             {
-                ImGui.SetTooltip(overCancel ? "Cancel all mod transfers with your partner." : "Click to hide.");
-                if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
-                {
-                    if (overCancel)
-                    {
-                        cancelTransfers();
-                        receiving.Cancel();
-                        sending.Cancel();
-                    }
-                    else lane.Dismiss();
-                }
+                ImGui.SetTooltip(overCancel ? "Cancel all mod transfers with your partner." : overHide ? "Hide this notice." : "Click to hide.");
+                if (!overCancel && ImGui.IsMouseClicked(ImGuiMouseButton.Left)) lane.Dismiss();
             }
             height = ImGui.GetWindowHeight();
         }
