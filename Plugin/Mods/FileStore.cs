@@ -3,31 +3,43 @@ using System.Collections.Concurrent;
 namespace DressUpWFriends.Plugin.Mods;
 
 // Los archivos de mods por su hash. Hay dos fuentes:
-// - la caché: archivos que te mandó tu pareja (en la carpeta de configuración del plugin);
+// - la caché: archivos que te mandó tu pareja, en la carpeta que TÚ elegiste para eso (el plugin nunca
+//   crea esa carpeta por su cuenta; sin carpeta elegida, no se descargan ni se envían mods);
 // - tus propios mods: archivos de tu carpeta de Penumbra que ya calculamos para mandarlos.
 // Con eso se sabe qué hay que pedir, qué se puede mandar y dónde está cada archivo para Penumbra.
+// En la caché solo se borran archivos del plugin (CacheFolder.IsOurs): cualquier otro se deja.
 public sealed class FileStore
 {
     private static readonly TimeSpan KeepFor = TimeSpan.FromDays(30);
-    // Lo más que ocupa la caché en el disco; al abrir el juego se borra lo más viejo hasta quedar debajo.
+    // Lo más que ocupa la caché en el disco; al abrir el juego y al terminar cada sesión se borra lo más
+    // viejo hasta quedar debajo.
     public const long DefaultMaxCacheBytes = 5L * 1024 * 1024 * 1024;
 
-    private readonly string cacheDir;
+    private readonly string? cacheDir;
 
-    // Carpeta de la caché (para ver cuánto espacio libre queda en ese disco).
-    public string CacheDir => cacheDir;
+    // Carpeta de la caché, o null si todavía no se eligió ninguna.
+    public string? CacheDir => cacheDir;
+    public bool IsReady => cacheDir is not null;
+
     private readonly ConcurrentDictionary<string, string> cached = new();   // hash → archivo en la caché
     private readonly ConcurrentDictionary<string, string> local = new();    // hash → archivo de tus mods
     private readonly ConcurrentDictionary<string, (long Size, DateTime Time, string Hash)> hashes = new(); // ruta → hash ya calculado
     private readonly ConcurrentDictionary<string, byte> touched = new();     // archivos de la caché ya marcados como usados
 
+    // Sin carpeta elegida: no hay caché (no se puede descargar ni enviar).
+    public static FileStore Unconfigured() => new();
+
+    private FileStore() { }
+
+    // cacheDir: la carpeta que eligió el jugador (ya existe; el plugin la valida con CacheFolder.Validate).
     public FileStore(string cacheDir, long maxCacheBytes = DefaultMaxCacheBytes)
     {
         this.cacheDir = cacheDir;
-        Directory.CreateDirectory(cacheDir);
-        var kept = new List<FileInfo>();
+        Directory.CreateDirectory(cacheDir); // ya existe: no hace nada (las pruebas usan carpetas nuevas)
         foreach (var file in Directory.EnumerateFiles(cacheDir))
         {
+            var name = Path.GetFileName(file);
+            if (!CacheFolder.IsOurs(name)) continue; // no es del plugin: ni se lee ni se borra
             try
             {
                 var info = new FileInfo(file);
@@ -37,31 +49,60 @@ public sealed class FileStore
                     info.Delete();
                     continue;
                 }
-                var hash = Path.GetFileNameWithoutExtension(file);
-                if (ModPack.IsHash(hash)) cached[hash] = file;
-                kept.Add(info);
+                cached[Path.GetFileNameWithoutExtension(file)] = file;
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
+        Trim(maxCacheBytes);
+    }
 
-        // Si pasa del límite, fuera lo que hace más que no se usa.
-        var total = kept.Sum(f => f.Length);
-        foreach (var info in kept.OrderBy(f => f.LastWriteTimeUtc))
+    // Lo que ocupan los archivos del plugin en la caché.
+    public long CacheBytes() => OurFiles().Sum(f => f.Length);
+
+    // Borra los archivos del plugin más viejos hasta que la caché ocupe como mucho maxBytes (0 = vaciarla).
+    // Devuelve cuánto se liberó.
+    public long Trim(long maxBytes)
+    {
+        var files = OurFiles();
+        var total = files.Sum(f => f.Length);
+        long freed = 0;
+        foreach (var info in files.OrderBy(f => f.LastWriteTimeUtc))
         {
-            if (total <= maxCacheBytes) break;
+            if (total <= maxBytes) break;
             try
             {
                 var length = info.Length;
                 info.Delete();
                 total -= length;
-                cached.TryRemove(Path.GetFileNameWithoutExtension(info.Name), out _);
+                freed += length;
+                var hash = Path.GetFileNameWithoutExtension(info.Name);
+                cached.TryRemove(hash, out _);
+                touched.TryRemove(hash, out _);
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
+        return freed;
     }
 
+    private List<FileInfo> OurFiles()
+    {
+        if (cacheDir is null || !Directory.Exists(cacheDir)) return [];
+        var result = new List<FileInfo>();
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(cacheDir))
+                if (CacheFolder.IsOurs(Path.GetFileName(file)))
+                    try { result.Add(new FileInfo(file)); }
+                    catch (IOException) { }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return result;
+    }
+
+    private string Folder => cacheDir ?? throw new InvalidOperationException("Choose a folder for mod files first.");
     public bool Has(string hash) => PathOf(hash) is not null;
 
     // Dónde está el archivo (caché o tus mods), o null si no lo tienes.
@@ -73,12 +114,12 @@ public sealed class FileStore
     }
 
     // Un archivo temporal para descargar (se guarda con Commit).
-    public string NewPartFile() => Path.Combine(cacheDir, $"{Guid.NewGuid():N}.part");
+    public string NewPartFile() => Path.Combine(Folder, $"{Guid.NewGuid():N}.part");
 
     // Guarda una descarga ya verificada. La extensión es la de la ruta del juego (Penumbra la usa).
     public void Commit(string partFile, string hash, string extension)
     {
-        var final = Path.Combine(cacheDir, hash + SafeExtension(extension));
+        var final = Path.Combine(Folder, hash + SafeExtension(extension));
         if (File.Exists(final)) File.Delete(partFile);
         else File.Move(partFile, final);
         cached[hash] = final;
@@ -112,7 +153,7 @@ public sealed class FileStore
         var json = System.Text.Encoding.UTF8.GetBytes(bundle.ToJson().ToString(Newtonsoft.Json.Formatting.None));
         if (json.Length > BundleRef.MaxSize) throw new InvalidDataException("That mod has too many files to send.");
         var listHash = Network.BlobCrypto.Sha256Hex(new MemoryStream(json));
-        var listFile = Path.Combine(cacheDir, listHash + ".json");
+        var listFile = Path.Combine(Folder, listHash + ".json");
         if (!File.Exists(listFile)) File.WriteAllBytes(listFile, json);
         cached[listHash] = listFile;
         return (bundle, new BundleRef(listHash, json.Length));

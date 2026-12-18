@@ -38,6 +38,10 @@ public sealed class Configuration : IPluginConfiguration
     // Lo máximo que se descarga de tu pareja en una sesión, en GB (para que nadie te llene el disco).
     public int MaxDownloadGb { get; set; } = 10;
 
+    // Carpeta para los archivos de mods que llegan de tu pareja. La elige el jugador; vacía = sin elegir
+    // (no se descargan ni se envían mods hasta elegirla).
+    public string CacheFolder { get; set; } = "";
+
     // Al terminar la sesión, preguntar si guardar el look (si no, se descarta lo de la pareja).
     public bool AskToSaveOnEnd { get; set; } = true;
 

@@ -41,7 +41,19 @@ public sealed class PartnerLink : IDisposable
     private readonly CustomizePlusIpc customizePlus;
     private readonly Dresser dresser;
     private readonly PenumbraIpc penumbra;
-    private readonly FileStore files;
+    private FileStore files;
+
+    // Mensaje para cuando todavía no se eligió la carpeta de los archivos de mods.
+    public const string NoCacheFolder = "Choose a folder for mod files first (at the top of the main window).";
+
+    // Se eligió (o cambió) la carpeta de los archivos de mods. Lo que estaba en curso se corta.
+    public void UseFileStore(FileStore store)
+    {
+        if (transfers is not null) CancelTransfers();
+        transfers?.Dispose();
+        transfers = null; // se vuelve a crear con la carpeta nueva
+        files = store;
+    }
     private readonly IPluginLog log;
     private readonly Func<NearbyPlayer?> localPlayer;
     private readonly Func<IEnumerable<NearbyPlayer>> nearbyPlayers;
@@ -251,6 +263,7 @@ public sealed class PartnerLink : IDisposable
     {
         if (!Ready) return new ActionResult("You're not connected to your partner.", true);
         if (!PartnerAllows.Allows(PartnerOpCodec.OpName(op))) return new ActionResult("Your partner doesn't allow that.", true);
+        if (!files.IsReady) return new ActionResult(NoCacheFolder, true);
         string root;
         IReadOnlyDictionary<string, IReadOnlyList<string>> options;
         try
@@ -289,7 +302,7 @@ public sealed class PartnerLink : IDisposable
     private long FreeBytes()
     {
         var free = long.MaxValue;
-        foreach (var folder in new[] { files.CacheDir, penumbra.ModRoot() })
+        foreach (var folder in new[] { files.CacheDir, penumbra.ModRoot() }.OfType<string>())
         {
             try
             {
@@ -364,7 +377,7 @@ public sealed class PartnerLink : IDisposable
         if (State == SessionState.Connected && !Confirmed) Confirm();
         if (!Ready) return;
 
-        if (transfers is null && session.Transport is IBlobTransport blobs)
+        if (transfers is null && files.IsReady && session.Transport is IBlobTransport blobs)
         {
             var current = session;
             transfers = new FileTransfers(blobs, current.SendAsync, files, (e, m) => log.Warning(e, m),
@@ -489,6 +502,12 @@ public sealed class PartnerLink : IDisposable
             }
             if (mod.Bundle is { } bundleRef && !installedFromPartner.ContainsKey(mod.Directory))
             {
+                if (!files.IsReady)
+                {
+                    Tell($"Your partner sent you \"{mod.Name}\", but you haven't chosen a folder for mod files yet (at the top of the main window).", true);
+                    Reply($"Your partner hasn't chosen a folder for mod files yet, so \"{mod.Name}\" can't be sent.", true);
+                    return;
+                }
                 var arriving = incoming[mod.Directory] = new Incoming(mod with { Preview = null }, bundleRef) { Preview = mod.OptionsOnly ? null : mod.Preview };
                 // Primero los archivos de la vista previa (se piden antes, así se mandan antes).
                 if (arriving.Preview is { } preview) transfers?.Request(files.Missing(preview));
@@ -751,6 +770,13 @@ public sealed class PartnerLink : IDisposable
         // Los mods que te mandó tu pareja eran solo para esta sesión (salvo que esperen a que decidas guardar).
         pendingSorts.Clear();
         if (!keepPartnerMods) DiscardPartnerMods();
+        // La caché no pasa del tope: lo más viejo se borra (solo archivos del plugin).
+        var store = files;
+        _ = Task.Run(() =>
+        {
+            try { store.Trim(FileStore.DefaultMaxCacheBytes); }
+            catch (Exception e) { log.Warning(e, "Could not trim the mod file cache."); }
+        });
         preparing.Clear();
         sentBundles.Clear();
         // Si un mod se estaba copiando a Penumbra, se vigila hasta que termine para borrarlo.

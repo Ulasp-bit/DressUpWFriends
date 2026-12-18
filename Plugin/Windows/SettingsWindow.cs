@@ -18,9 +18,14 @@ public sealed class SettingsWindow : Window
     private string? relayEdit;
     private (int Colors, int Vars) themePushed;
 
-    public SettingsWindow(PartnerLink link, Configuration config, Action save)
+    private readonly Mods.CacheSettings cache;
+    private readonly CacheFolderPicker cacheFolder;
+
+    public SettingsWindow(PartnerLink link, Configuration config, Action save, Mods.CacheSettings cache)
         : base("DressUpWFriends settings###DressUpWFriendsSettings")
     {
+        this.cache = cache;
+        cacheFolder = new CacheFolderPicker(cache);
         this.link = link;
         this.config = config;
         this.save = save;
@@ -52,6 +57,8 @@ public sealed class SettingsWindow : Window
             DrawThemes();
             ImGui.Spacing();
             DrawSession();
+            ImGui.Spacing();
+            DrawCacheFolder();
             ImGui.Spacing();
             DrawFolder();
             ImGui.Spacing();
@@ -181,6 +188,44 @@ public sealed class SettingsWindow : Window
             save();
         }
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("A small notification at the top right of the screen with a progress bar.\nIt shows even when this window is closed.");
+    }
+
+    // ---------------------------------------------------------------- Carpeta de los archivos de mods
+
+    private string? cacheMessage;
+
+    private void DrawCacheFolder()
+    {
+        Theme.Heading("Mod files folder");
+        Wrapped(Theme.TextSoft, "Where mods your partner sends you are downloaded. You create this folder; the plugin only "
+            + "deletes its own files in it, and leaves anything else alone.");
+        cacheFolder.Draw("Settings");
+        if (!cache.IsReady) return;
+
+        const double gb = 1024.0 * 1024 * 1024;
+        var size = cache.Size;
+        ImGui.TextColored(Theme.TextSoft, size is { } bytes
+            ? $"Using {bytes / gb:0.##} GB. Past {Mods.FileStore.DefaultMaxCacheBytes / gb:0} GB, the oldest files are deleted when a session ends."
+            : "Measuring...");
+        var ctrl = ImGui.GetIO().KeyCtrl;
+        ImGui.BeginDisabled(!ctrl || cache.Locked);
+        if (ImGui.Button("Clear")) cacheMessage = cache.Clear();
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip(cache.Locked ? "Leave the session first." : "Hold Ctrl and click to delete the downloaded mod files.\nAnything you need again is downloaded again.");
+
+        // La caché de antes (en la carpeta de configuración del plugin, en el disco del sistema): solo se borra si se pide.
+        if (cache.OldSize > 0)
+        {
+            ImGui.SameLine();
+            ImGui.BeginDisabled(!ctrl);
+            if (ImGui.Button("Delete old files")) cacheMessage = cache.DeleteOldCache();
+            ImGui.EndDisabled();
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                ImGui.SetTooltip("Hold Ctrl and click to delete the mod files older versions saved in the plugin's settings folder.");
+            Wrapped(Theme.Warn, $"Older versions of the plugin saved mod files in its settings folder, on your system drive: {cache.OldSize / gb:0.##} GB. You can delete them.");
+        }
+        if (cacheMessage is not null) ImGui.TextColored(Theme.Good, cacheMessage);
     }
 
     // ---------------------------------------------------------------- Carpeta de Penumbra

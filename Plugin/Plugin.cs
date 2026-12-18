@@ -36,6 +36,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly Dresser dresser;
     private readonly Configuration config;
     private readonly PartnerLink link;
+    private readonly CacheSettings cache;
     private readonly SettingsWindow settingsWindow;
     private bool wasReady;
     private readonly TransferNotifications transferNotifications;
@@ -53,10 +54,14 @@ public sealed class Plugin : IDalamudPlugin
         customizePlus = new CustomizePlusIpc(PluginInterface);
         config = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
         dresser = new Dresser(glamourer, penumbra, customizePlus) { BringBackModsOnRevert = () => config.BringBackModsOnRevert };
-        var fileStore = new FileStore(Path.Combine(PluginInterface.GetPluginConfigDirectory(), "files"));
+        // La carpeta de los archivos de mods la elige el jugador: aquí solo se abre si ya la eligió.
+        cache = new CacheSettings(config, () => PluginInterface.SavePluginConfig(config), penumbra, Log,
+            Path.Combine(PluginInterface.GetPluginConfigDirectory(), "files"));
+        var fileStore = cache.Store;
         temporaryMods = new TemporaryMods(config, () => PluginInterface.SavePluginConfig(config), penumbra);
         link = new PartnerLink(config, () => PluginInterface.SavePluginConfig(config), glamourer, customizePlus, dresser, penumbra, fileStore, temporaryMods, Log,
             LocalPlayer, NearbyPlayers);
+        cache.Link = link;
         transferNotifications = new TransferNotifications(() => link.CancelTransfers());
         Framework.Update += OnFrameworkUpdate;
         ClientState.Logout += OnLogout;
@@ -78,13 +83,13 @@ public sealed class Plugin : IDalamudPlugin
         });
 
         mainWindow = new MainWindow(CheckDependencies, glamourer, penumbra, customizePlus, dresser, link, new RemoteDresser(link, customizePlus), () => catalogs, () => modCatalog, ReloadMods, LocalPlayerIndex,
-            idx => Objects[idx]?.Address ?? 0, new LookSaver(glamourer, penumbra, dresser, temporaryMods), Log, Textures, ToggleSettings, config);
+            idx => Objects[idx]?.Address ?? 0, new LookSaver(glamourer, penumbra, dresser, temporaryMods), Log, Textures, ToggleSettings, config, cache);
         windows.AddWindow(mainWindow);
         // El tema se llamaba "Morado Cyberpunk": quien lo tenía guardado sigue con el mismo.
         if (config.ThemeName == "Morado Cyberpunk") config.ThemeName = ThemePresets.Default.Name;
         Theme.Current = ThemePresets.Get(config.ThemeName);
         _ = Task.Run(() => { try { SignalRRelayTransport.WarmUp(); } catch (Exception) { } });
-        settingsWindow = new SettingsWindow(link, config, () => PluginInterface.SavePluginConfig(config));
+        settingsWindow = new SettingsWindow(link, config, () => PluginInterface.SavePluginConfig(config), cache);
         windows.AddWindow(settingsWindow);
 
         PluginInterface.UiBuilder.Draw += windows.Draw;

@@ -122,8 +122,11 @@ public sealed partial class MainWindow : Window
         Dalamud.Plugin.Services.IPluginLog log,
         Dalamud.Plugin.Services.ITextureProvider textures,
         Action openSettings,
-        Configuration config) : base("DressUpWFriends###DressUpWFriendsMain")
+        Configuration config,
+        Mods.CacheSettings cache) : base("DressUpWFriends###DressUpWFriendsMain")
     {
+        this.cache = cache;
+        cacheFolder = new CacheFolderPicker(cache);
         this.checkAll = checkAll;
         this.glamourer = glamourer;
         this.penumbra = penumbra;
@@ -210,6 +213,7 @@ public sealed partial class MainWindow : Window
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(10, 10));
         try
         {
+            if (!cache.IsReady) Timed("cache folder", watch, DrawCacheFolderPrompt);
             Timed("pages", watch, DrawPages);
             Timed("side dyes", watch, DrawSideDyes);
             Timed("save", watch, DrawSaveLook);
@@ -222,6 +226,48 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private readonly Mods.CacheSettings cache;
+    private readonly CacheFolderPicker cacheFolder;
+
+    // Arriba de todo mientras no se haya elegido la carpeta de los archivos de mods (el plugin no la crea
+    // por su cuenta). Sin ella no se pueden recibir ni enviar mods; lo demás funciona igual.
+    private void DrawCacheFolderPrompt()
+    {
+        // Un recuadro con borde del color de error: se dibuja el contenido con margen y luego el marco alrededor.
+        var pad = 12 * Scale;
+        var drawList = ImGui.GetWindowDrawList();
+        var start = ImGui.GetCursorScreenPos();
+        var width = ImGui.GetContentRegionAvail().X;
+        drawList.ChannelsSplit(2);
+        drawList.ChannelsSetCurrent(1);
+        ImGui.SetCursorScreenPos(start + new Vector2(pad, pad));
+        ImGui.BeginGroup();
+        ImGui.PushItemWidth(width - pad * 2);
+        ImGui.PushFont(UiBuilder.IconFont);
+        ImGui.TextColored(Theme.Bad, FontAwesomeIcon.FolderOpen.ToIconString());
+        ImGui.PopFont();
+        ImGui.SameLine();
+        ImGui.TextColored(Theme.Text, "Choose a folder for mod files");
+        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + width - pad * 2);
+        ImGui.TextColored(Theme.TextSoft, "Mods your partner sends you are downloaded to this folder, and the mods you send are prepared there. "
+            + "Create an empty folder on a drive with free space (it can be next to your Penumbra mod folder, but not inside it), "
+            + "choose it and press Apply. Until then you can't send or receive mods. You can change it later in Settings.");
+        ImGui.PopTextWrapPos();
+        // El selector usa el ancho que queda: que no pase del margen derecho.
+        ImGui.BeginChild("##cacheFolderPromptRow", new Vector2(width - pad * 2, ImGui.GetFrameHeightWithSpacing() + ImGui.GetTextLineHeightWithSpacing()), false,
+            ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.NoBackground);
+        cacheFolder.Draw("Main");
+        ImGui.EndChild();
+        ImGui.PopItemWidth();
+        ImGui.EndGroup();
+        var end = new Vector2(start.X + width, ImGui.GetItemRectMax().Y + pad);
+        drawList.ChannelsSetCurrent(0);
+        drawList.AddRectFilled(start, end, ImGui.GetColorU32(Theme.Panel), 6 * Scale);
+        drawList.AddRect(start, end, ImGui.GetColorU32(Theme.Bad), 6 * Scale, ImDrawFlags.None, 1.5f * Scale);
+        drawList.ChannelsMerge();
+        ImGui.SetCursorScreenPos(new Vector2(start.X, end.Y + 8 * Scale));
+        ImGui.Dummy(Vector2.Zero);
+    }
     // Barra de páginas arriba y, debajo, la página elegida.
     private void DrawPages()
     {
