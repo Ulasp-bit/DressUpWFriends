@@ -13,6 +13,14 @@ public readonly record struct ActionResult(string Message, bool IsError);
 public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, CustomizePlusIpc customizePlus) : IDresser
 {
     private readonly OutfitSnapshot snapshot = new();
+    // Cambiaste de clase después de la foto: sus armas son de la otra clase y ya no se pueden poner.
+    private bool classChanged;
+
+    // El juego avisa que cambiaste de clase (o de set de equipo con otra clase).
+    public void ClassChanged()
+    {
+        if (snapshot.HasChanges) classChanged = true;
+    }
 
     // Colecciones de Penumbra donde activamos mods temporales (para quitarlos luego).
     private readonly HashSet<Guid> modCollections = [];
@@ -78,7 +86,12 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         Dictionary<EquipSlot, ulong>? before = null;
         if (snapshot.Original is { } original)
         {
-            try { before = GlamourerStateReader.ReadEquipment(GlamourerShare.Decode(original)).ToDictionary(e => e.Key, e => e.Value.ItemId); }
+            try
+            {
+                before = GlamourerStateReader.ReadEquipment(GlamourerShare.Decode(original)).ToDictionary(e => e.Key, e => e.Value.ItemId);
+                // Tras cambiar de clase, las armas de antes ya no cuentan.
+                if (classChanged) { before.Remove(EquipSlot.MainHand); before.Remove(EquipSlot.OffHand); }
+            }
             catch (Exception) { before = null; }
         }
         return new LookDesign.DyeHistory(before, new Dictionary<MaterialRow, ulong>(dyedOn));
@@ -150,6 +163,8 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
     public ActionResult RevertSlot(int objectIndex, EquipSlot slot)
     {
         if (snapshot.Original is not { } original) return new ActionResult("This piece hasn't changed.", false);
+        if (classChanged && slot.IsWeapon())
+            return new ActionResult("You changed class, so your weapon can't go back to the one from before.", false);
         Newtonsoft.Json.Linq.JObject? state;
         try { state = GlamourerShare.Decode(original); }
         catch (Exception) { state = null; }
@@ -188,7 +203,8 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         var hadMods = RemoveTemporaryMods();
         // Primero quitamos nuestros tintes avanzados; luego la foto vuelve a poner los que ya tenías.
         var hadDyes = RevertTouchedRows(objectIndex);
-        var restored = snapshot.Restore(state => glamourer.RestoreState(objectIndex, state) == GlamourerApiEc.Success);
+        var restored = snapshot.Restore(state => RestoreOutfit(objectIndex, state));
+        if (restored != RestoreResult.Failed) classChanged = false;
         var hadLost = restored == RestoreResult.Restored && RestoreLostMods(objectIndex);
         modsBefore = null;
         if (hadMods || hadLost) penumbra.Redraw(objectIndex);
@@ -217,6 +233,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         touchedRows.Clear();
         dyedOn.Clear();
         snapshot.Forget();
+        classChanged = false;
     }
 
     // Cambia las opciones de un mod (lo activa temporalmente si no lo estaba) y redibuja.
@@ -478,6 +495,15 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
     private Dictionary<string, EnabledMod>? modsBefore;
     private readonly HashSet<Guid> restoredIn = [];
 
+    // Vuelve al look de la foto. Si cambiaste de clase desde entonces, sin las armas (las de la foto son
+    // de la otra clase): la ropa vuelve y el arma se queda la de tu clase actual.
+    private bool RestoreOutfit(int objectIndex, string state)
+    {
+        if (classChanged && GlamourerShare.Decode(state) is { } json)
+            return glamourer.RestoreState(objectIndex, StateWeapons.WithoutWeapons(json)) == GlamourerApiEc.Success;
+        return glamourer.RestoreState(objectIndex, state) == GlamourerApiEc.Success;
+    }
+
     // Antes de cada cambio: la primera vez se guarda el look de Glamourer y qué mods estaban activos.
     private bool Before(int objectIndex)
     {
@@ -485,6 +511,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         if (!snapshot.BeforeChange(() => glamourer.CaptureState(objectIndex))) return false;
         if (first)
         {
+            classChanged = false;
             try { modsBefore = penumbra.EnabledMods(objectIndex); }
             catch (Exception) { modsBefore = null; }
         }

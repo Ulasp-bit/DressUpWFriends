@@ -17,7 +17,7 @@ public static class GameData
             if (slots.Count == 0) continue;
             var name = row.Name.ExtractText();
             if (string.IsNullOrWhiteSpace(name)) continue;
-            items.Add(new CatalogItem(row.RowId, name, slots, row.DyeCount, row.Icon, (ushort)row.ItemUICategory.RowId));
+            items.Add(new CatalogItem(row.RowId, name, slots, row.DyeCount, row.Icon, (ushort)row.ItemUICategory.RowId, (ushort)row.ClassJobCategory.RowId));
         }
         return new ItemCatalog(items);
     }

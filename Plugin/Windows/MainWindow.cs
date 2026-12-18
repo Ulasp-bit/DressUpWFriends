@@ -207,9 +207,26 @@ public sealed partial class MainWindow : Window
         frameParts.Add((name, watch.ElapsedMilliseconds - start));
     }
 
+    // Al cambiar de clase, el juego tarda un momento en poner el equipo nuevo: se lee medio segundo después.
+    private DateTime? refreshAfterClassChange;
+
+    public void ClassJobChanged()
+    {
+        refreshAfterClassChange = DateTime.UtcNow.AddMilliseconds(500);
+        // Lo elegido en las armas era de la otra clase.
+        slotViews.Remove(EquipSlot.MainHand);
+        slotViews.Remove(EquipSlot.OffHand);
+        if (selectedSlot.IsWeapon()) { openMod = null; openModItem = 0; }
+    }
+
     private void DrawWindow(System.Diagnostics.Stopwatch watch)
     {
         hoveredRow = null;
+        if (refreshAfterClassChange is { } due && DateTime.UtcNow >= due)
+        {
+            refreshAfterClassChange = null;
+            if (!dressPartner) RefreshWorn();
+        }
         PartnerFrame();
         sideDyes = null;
         // Con aire: más separación entre controles que el estilo por defecto.

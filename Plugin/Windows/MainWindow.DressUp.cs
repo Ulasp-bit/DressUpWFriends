@@ -227,7 +227,8 @@ public sealed partial class MainWindow
         var noneRow = nothing is not null && (itemSearch.Length == 0 || "none".Contains(itemSearch.Trim(), StringComparison.OrdinalIgnoreCase));
         var results = data.Items.Search(selectedSlot, itemSearch, int.MaxValue, WeaponType(currentItem));
         var count = results.Count + (noneRow ? 1 : 0);
-        if (count == 0) ImGui.TextColored(Grey, WeaponType(currentItem) == NoWeaponType ? "Your weapon uses both hands: nothing goes here." : "No items found.");
+        if (count == 0) ImGui.TextColored(Grey, selectedSlot == EquipSlot.OffHand && itemSearch.Length == 0 && WeaponType(currentItem) != WeaponFilter.Any
+            ? "Nothing goes in your off hand with this weapon." : "No items found.");
         else if (BeginComboList("##itemList", count))
         {
             // Al abrir, la lista empieza en la prenda que llevas (centrada).
@@ -256,18 +257,15 @@ public sealed partial class MainWindow
         ImGui.EndCombo();
     }
 
-    // En main hand y off hand, solo armas del tipo que lleva el personaje (las de otras clases no se pueden
-    // probar). En los demás espacios no filtra. Con un arma a dos manos la mano secundaria va vacía: ahí
-    // no hay nada que probar (sin filtro saldrían todos los escudos y herramientas).
-    private ushort WeaponType(CatalogItem? currentItem)
+    // En main hand y off hand, solo las armas que se pueden probar (ver ItemCatalog.WeaponFilterFor).
+    // En los demás espacios no filtra.
+    private WeaponFilter WeaponType(CatalogItem? currentItem)
     {
-        if (selectedSlot == EquipSlot.OffHand && currentItem is null && worn.TryGetValue(EquipSlot.MainHand, out var main) && main.ItemId != 0)
-            return NoWeaponType;
-        return ItemCatalog.SameTypeAs(selectedSlot, currentItem);
+        CatalogItem? mainHand = null;
+        if (catalogs() is { } data && worn.TryGetValue(EquipSlot.MainHand, out var main))
+            mainHand = data.Items.Get((uint)main.ItemId);
+        return ItemCatalog.WeaponFilterFor(selectedSlot, currentItem, mainHand);
     }
-
-    private const ushort NoWeaponType = ushort.MaxValue;   // ninguna prenda tiene esta categoría
-
     // La lista de un combobox con buscador: el buscador queda fijo arriba y solo la lista se desplaza
     // (hasta 15 filas a la vista). Siempre hay que cerrarla con ImGui.EndChild().
     private static bool BeginComboList(string id, int rows) =>

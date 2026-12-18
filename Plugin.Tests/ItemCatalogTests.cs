@@ -60,41 +60,50 @@ public class ItemCatalogTests
 }
 
 // Armas: solo las del mismo tipo que el arma que llevas (como el glamour del juego); las demás no se
-// pueden probar con tu clase.
+// pueden probar con tu clase. Con la mano secundaria vacía, las de off hand de la clase de tu arma.
 public class WeaponTypeTests
 {
-    private const ushort Sword = 1, Shield = 11, Book = 7;
+    private const ushort Sword = 1, Shield = 11, Lance = 5, SawPrimary = 12, SawSecondary = 13, Book = 7;
+    private const ushort GladiatorJobs = 38, CarpenterJobs = 9, LancerJobs = 47;
 
-    private static CatalogItem Weapon(uint id, string name, ushort category, EquipSlot slot) =>
-        new(id, name, new HashSet<EquipSlot> { slot }, 2, 0, category);
+    private static CatalogItem Weapon(uint id, string name, ushort category, EquipSlot slot, ushort jobs) =>
+        new(id, name, new HashSet<EquipSlot> { slot }, 2, 0, category, jobs);
 
-    private static readonly CatalogItem SwordA = Weapon(1, "Sword A", Sword, EquipSlot.MainHand);
-    private static readonly CatalogItem SwordB = Weapon(2, "Sword B", Sword, EquipSlot.MainHand);
-    private static readonly CatalogItem Grimoire = Weapon(3, "Grimoire", Book, EquipSlot.MainHand);
-    private static readonly CatalogItem ShieldA = Weapon(4, "Shield A", Shield, EquipSlot.OffHand);
-    private static readonly CatalogItem Hat = new(5, "Hat", new HashSet<EquipSlot> { EquipSlot.Head }, 2, 0, 30);
+    private static readonly CatalogItem SwordA = Weapon(1, "Sword A", Sword, EquipSlot.MainHand, GladiatorJobs);
+    private static readonly CatalogItem SwordB = Weapon(2, "Sword B", Sword, EquipSlot.MainHand, GladiatorJobs);
+    private static readonly CatalogItem Grimoire = Weapon(3, "Grimoire", Book, EquipSlot.MainHand, 0);
+    private static readonly CatalogItem ShieldA = Weapon(4, "Shield A", Shield, EquipSlot.OffHand, GladiatorJobs);
+    private static readonly CatalogItem Saw = Weapon(6, "Saw", SawPrimary, EquipSlot.MainHand, CarpenterJobs);
+    private static readonly CatalogItem Hammer = Weapon(7, "Hammer", SawSecondary, EquipSlot.OffHand, CarpenterJobs);
+    private static readonly CatalogItem Spear = Weapon(8, "Spear", Lance, EquipSlot.MainHand, LancerJobs);
+    private static readonly CatalogItem Hat = new(5, "Hat", new HashSet<EquipSlot> { EquipSlot.Head }, 2, 0, 30, 1);
 
-    private static readonly ItemCatalog Catalog = new([SwordA, SwordB, Grimoire, ShieldA, Hat]);
+    private static readonly ItemCatalog Catalog = new([SwordA, SwordB, Grimoire, ShieldA, Saw, Hammer, Spear, Hat]);
+
+    private static IEnumerable<string> List(EquipSlot slot, CatalogItem? worn, CatalogItem? mainHand) =>
+        Catalog.Search(slot, "", int.MaxValue, ItemCatalog.WeaponFilterFor(slot, worn, mainHand)).Select(i => i.Name);
 
     [Fact]
-    public void Main_hand_lists_only_weapons_of_the_type_you_wear()
-    {
-        var type = ItemCatalog.SameTypeAs(EquipSlot.MainHand, SwordA);
-        Assert.Equal(["Sword A", "Sword B"], Catalog.Search(EquipSlot.MainHand, "", int.MaxValue, type).Select(i => i.Name));
-    }
+    public void Main_hand_lists_only_weapons_of_the_type_you_wear() =>
+        Assert.Equal(["Sword A", "Sword B"], List(EquipSlot.MainHand, SwordA, SwordA));
 
     [Fact]
     public void Off_hand_lists_only_its_own_type() =>
-        Assert.Equal(["Shield A"], Catalog.Search(EquipSlot.OffHand, "", int.MaxValue, ItemCatalog.SameTypeAs(EquipSlot.OffHand, ShieldA)).Select(i => i.Name));
+        Assert.Equal(["Shield A"], List(EquipSlot.OffHand, ShieldA, SwordA));
+
+    [Fact]
+    public void Empty_off_hand_lists_the_off_hand_pieces_of_your_weapon_class() =>
+        Assert.Equal(["Hammer"], List(EquipSlot.OffHand, null, Saw));
+
+    [Fact]
+    public void Two_handed_weapon_leaves_the_off_hand_empty() =>
+        Assert.Empty(List(EquipSlot.OffHand, null, Spear));
 
     [Fact]
     public void Gear_slots_are_never_filtered() =>
-        Assert.Equal(0, ItemCatalog.SameTypeAs(EquipSlot.Head, Hat));
+        Assert.Equal(["Hat"], List(EquipSlot.Head, Hat, SwordA));
 
     [Fact]
-    public void Unknown_weapon_shows_every_weapon()
-    {
-        Assert.Equal(0, ItemCatalog.SameTypeAs(EquipSlot.MainHand, null));
-        Assert.Equal(3, Catalog.Search(EquipSlot.MainHand, "", int.MaxValue, 0).Count);
-    }
+    public void Unknown_weapon_shows_every_weapon() =>
+        Assert.Equal(5, List(EquipSlot.MainHand, null, null).Count());
 }

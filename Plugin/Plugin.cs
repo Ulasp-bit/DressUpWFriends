@@ -66,6 +66,7 @@ public sealed class Plugin : IDalamudPlugin
         transferNotifications = new TransferNotifications(() => link.CancelTransfers());
         Framework.Update += OnFrameworkUpdate;
         ClientState.Logout += OnLogout;
+        ClientState.ClassJobChanged += OnClassJobChanged;
 
         // La hoja de objetos del juego es grande: cargarla sin congelar el juego.
         Task.Run(() =>
@@ -142,6 +143,13 @@ public sealed class Plugin : IDalamudPlugin
 
     // La sesión con la pareja se atiende en el hilo del juego (Glamourer, Penumbra y C+ se llaman desde aquí).
     private readonly LogThrottle tickErrors = new(TimeSpan.FromMinutes(1));
+
+    // Cambiaste de clase: la ventana vuelve a leer tu equipo y "Revert all" deja de lado las armas de antes.
+    private void OnClassJobChanged(uint classJobId)
+    {
+        dresser.ClassChanged();
+        mainWindow.ClassJobChanged();
+    }
 
     private void OnFrameworkUpdate(IFramework _)
     {
@@ -236,6 +244,7 @@ public sealed class Plugin : IDalamudPlugin
             temporaryMods.RemoveAll();
         });
         ClientState.Logout -= OnLogout;
+        ClientState.ClassJobChanged -= OnClassJobChanged;
         Commands.RemoveHandler(Command);
         PluginInterface.UiBuilder.OpenConfigUi -= ToggleSettings;
         PluginInterface.UiBuilder.OpenMainUi -= ToggleMainWindow;

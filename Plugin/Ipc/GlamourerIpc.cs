@@ -98,6 +98,10 @@ public sealed class GlamourerIpc(IDalamudPluginInterface pi)
     public GlamourerApiEc RestoreState(int objectIndex, string base64State) =>
         applyState.Invoke(base64State, objectIndex, Key, ApplyFlag.Once | ApplyFlag.Equipment);
 
+    // Igual, con el estado ya leído (por ejemplo, con algunas partes marcadas para no aplicarse).
+    public GlamourerApiEc RestoreState(int objectIndex, Newtonsoft.Json.Linq.JObject state) =>
+        applyState.Invoke(state, objectIndex, Key, ApplyFlag.Once | ApplyFlag.Equipment);
+
     // Reflejo de la pareja: en NUESTRA pantalla, pone en su personaje el estado completo que ella ve
     // (equipo, tintes y apariencia). Solo lo vemos nosotros.
     public GlamourerApiEc ApplyMirror(int objectIndex, string base64State) =>
