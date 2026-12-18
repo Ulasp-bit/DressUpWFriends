@@ -144,8 +144,9 @@ public sealed partial class MainWindow : Window
         this.textures = textures;
         this.openSettings = openSettings;
         this.config = config;
-        // Ya no compacta: más espacio para la lista con iconos y el editor de huesos.
-        SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(860, 560), MaximumSize = new Vector2(1800, 1300) };
+        // Mínimo pensado para pantallas de 1280x720: en ventanas angostas las partes se encogen
+        // (páginas solo con icono, listas más angostas, botones que bajan de línea).
+        SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(620, 440), MaximumSize = new Vector2(1800, 1300) };
         Size = new Vector2(980, 640);
         SizeCondition = ImGuiCond.FirstUseEver;
     }
@@ -157,7 +158,11 @@ public sealed partial class MainWindow : Window
         RefreshWorn();
     }
 
-    public override void OnClose() => StopHighlight();
+    public override void OnClose()
+    {
+        StopHighlight();
+        arrowCombo = null;
+    }
 
     // Al descargar el plugin: no dejar ninguna fila resaltada.
     public void Shutdown() => StopHighlight();

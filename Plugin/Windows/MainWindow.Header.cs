@@ -25,27 +25,35 @@ public sealed partial class MainWindow
 
     private void DrawHeader()
     {
-        // Las tres páginas, como botones grandes.
         var topY = ImGui.GetCursorPosY();
-        NavButton(Page.Glamour, FontAwesomeIcon.Tshirt, "Glamour");
-        ImGui.SameLine();
-        NavButton(Page.Body, FontAwesomeIcon.Child, "Customize+");
-        ImGui.SameLine();
-        NavButton(Page.Partner, FontAwesomeIcon.UserFriends, "Partner");
-        var navEnd = ImGui.GetItemRectMax().X - ImGui.GetWindowPos().X + ImGui.GetScrollX();
-
-        // Chips a la derecha: estado de la sesión y de los plugins.
         var (sessionText, sessionColor) = SessionChip();
         var (allOk, summary) = UiText.StatusSummary(statuses);
         var pluginText = allOk ? "Plugins" : "Plugins missing";
         var gearWidth = ImGui.GetFrameHeight();
         var spacing = ImGui.GetStyle().ItemSpacing.X;
-        var chipsWidth = ChipWidth(sessionText) + spacing + ChipWidth(pluginText) + spacing + gearWidth;
+        var pillWidth = Theme.SegmentedWidth("Yourself", "Partner");
+        var showTarget = link.Ready && page != Page.Partner;
+
+        // En ventanas angostas: primero las páginas quedan solo con su icono y, si aún no cabe, los chips
+        // quedan solo con su punto de color (el texto sale al pasar el ratón).
+        var room = ImGui.GetContentRegionAvail().X;
+        var target = showTarget ? pillWidth + 2 * spacing : 0;
+        var compactNav = NavWidths(false) + target + ChipsWidth(sessionText, pluginText, false) + spacing > room;
+        var compactChips = compactNav && NavWidths(true) + target + ChipsWidth(sessionText, pluginText, false) + spacing > room;
+
+        // Las tres páginas, como botones grandes.
+        NavButton(Page.Glamour, FontAwesomeIcon.Tshirt, "Glamour", compactNav);
+        ImGui.SameLine();
+        NavButton(Page.Body, FontAwesomeIcon.Child, "Customize+", compactNav);
+        ImGui.SameLine();
+        NavButton(Page.Partner, FontAwesomeIcon.UserFriends, "Partner", compactNav);
+        var navEnd = ImGui.GetItemRectMax().X - ImGui.GetWindowPos().X + ImGui.GetScrollX();
+
+        // Chips a la derecha: estado de la sesión y de los plugins.
+        var chipsWidth = ChipsWidth(sessionText, pluginText, compactChips);
         var chipY = topY + (NavHeight - ImGui.GetFrameHeight()) / 2;   // centrados con los botones
 
         // A quién vistes (solo con sesión): centrado entre los botones de página y los chips.
-        var pillWidth = Theme.SegmentedWidth("Yourself", "Partner");
-        var showTarget = link.Ready && page != Page.Partner;
         var chipsX = Math.Max(navEnd + spacing + (showTarget ? pillWidth + 2 * spacing : 0), ImGui.GetContentRegionMax().X - chipsWidth);
         if (showTarget)
         {
@@ -60,11 +68,11 @@ public sealed partial class MainWindow
 
         ImGui.SameLine(chipsX);
         ImGui.SetCursorPosY(chipY);
-        if (Theme.Chip(sessionText, sessionColor, "sessionChip")) page = Page.Partner;
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Open the partner page.");
+        if (Theme.Chip(compactChips ? "" : sessionText, sessionColor, "sessionChip")) page = Page.Partner;
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(compactChips ? $"{sessionText}\nOpen the partner page." : "Open the partner page.");
         ImGui.SameLine();
         ImGui.SetCursorPosY(chipY);
-        if (Theme.Chip(pluginText, allOk ? Theme.Good : Theme.Bad, "pluginChip")) ImGui.OpenPopup("###pluginStatus");
+        if (Theme.Chip(compactChips ? "" : pluginText, allOk ? Theme.Good : Theme.Bad, "pluginChip")) ImGui.OpenPopup("###pluginStatus");
         if (ImGui.IsItemHovered()) ImGui.SetTooltip(summary);
         ImGui.SameLine();
         ImGui.SetCursorPosY(chipY);
@@ -84,12 +92,25 @@ public sealed partial class MainWindow
 
     private static float NavHeight => 36 * Scale;
 
-    // Botón de página: icono + nombre; el elegido va en violeta con una línea debajo.
-    private void NavButton(Page target, FontAwesomeIcon icon, string label)
+    // Ancho de un botón de página (con o sin su nombre) y de los tres juntos.
+    private static float NavWidth(FontAwesomeIcon icon, string label, bool iconOnly) =>
+        iconOnly ? IconWidth(icon) + 28 * Scale : IconWidth(icon) + ImGui.CalcTextSize(label).X + 40 * Scale;
+
+    private static float NavWidths(bool iconOnly) =>
+        NavWidth(FontAwesomeIcon.Tshirt, "Glamour", iconOnly) + NavWidth(FontAwesomeIcon.Child, "Customize+", iconOnly)
+        + NavWidth(FontAwesomeIcon.UserFriends, "Partner", iconOnly) + 2 * ImGui.GetStyle().ItemSpacing.X;
+
+    // Los dos chips y el engranaje; compactos = solo el punto de color.
+    private static float ChipsWidth(string sessionText, string pluginText, bool compact) =>
+        ChipWidth(compact ? "" : sessionText) + ChipWidth(compact ? "" : pluginText) + ImGui.GetFrameHeight() + 2 * ImGui.GetStyle().ItemSpacing.X;
+
+    // Botón de página: icono + nombre (o solo el icono si la ventana es angosta); el elegido va en
+    // violeta con una línea debajo.
+    private void NavButton(Page target, FontAwesomeIcon icon, string label, bool iconOnly)
     {
         var selected = page == target;
         var iconWidth = IconWidth(icon);
-        var width = iconWidth + ImGui.CalcTextSize(label).X + 40 * Scale;
+        var width = NavWidth(icon, label, iconOnly);
         ImGui.PushStyleColor(ImGuiCol.Button, selected ? Theme.PanelActive : Theme.Panel);
         ImGui.PushStyleColor(ImGuiCol.ButtonHovered, selected ? Theme.PanelActive : Theme.PanelHover);
         var start = ImGui.GetCursorPos();
@@ -103,16 +124,20 @@ public sealed partial class MainWindow
         // Icono y texto centrados dentro del botón.
         var end = ImGui.GetCursorPos();
         var textY = start.Y + (NavHeight - ImGui.GetTextLineHeight()) / 2;
-        ImGui.SetCursorPos(new Vector2(start.X + 14 * Scale, textY));
+        ImGui.SetCursorPos(new Vector2(start.X + (iconOnly ? (width - iconWidth) / 2 : 14 * Scale), textY));
         ImGui.PushFont(UiBuilder.IconFont);
         ImGui.TextColored(selected ? Theme.Lilac : Theme.TextSoft, icon.ToIconString());
         ImGui.PopFont();
-        ImGui.SetCursorPos(new Vector2(start.X + 14 * Scale + iconWidth + 8 * Scale, textY));
-        ImGui.TextColored(selected ? Theme.Text : Theme.TextSoft, label);
+        if (!iconOnly)
+        {
+            ImGui.SetCursorPos(new Vector2(start.X + 14 * Scale + iconWidth + 8 * Scale, textY));
+            ImGui.TextColored(selected ? Theme.Text : Theme.TextSoft, label);
+        }
         ImGui.SetCursorPos(end);
         // Deja el "último elemento" en el botón, para que SameLine siga después de él.
         ImGui.SetCursorScreenPos(min);
         ImGui.Dummy(max - min);
+        if (iconOnly && ImGui.IsItemHovered()) ImGui.SetTooltip(label);
 
         if (clicked && page != target)
         {
@@ -151,7 +176,8 @@ public sealed partial class MainWindow
     // ---------------------------------------------------------------- Lista de espacios (como en Glamourer)
 
     private static float SlotIconSize => 44 * Scale;
-    private static float SlotListWidth => 300 * Scale;
+    // La lista de espacios se encoge en ventanas angostas (los nombres largos se recortan con "...").
+    private static float SlotListWidth => Math.Clamp(ImGui.GetContentRegionAvail().X * 0.34f, 190 * Scale, 300 * Scale);
 
     private void DrawSlotList(Catalogs data, int index)
     {

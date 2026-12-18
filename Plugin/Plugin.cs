@@ -26,6 +26,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] private static IClientState ClientState { get; set; } = null!;
     [PluginService] private static IFramework Framework { get; set; } = null!;
     [PluginService] private static ITextureProvider Textures { get; set; } = null!;
+    [PluginService] private static IKeyState Keys { get; set; } = null!;
 
     private readonly WindowSystem windows = new("DressUpWFriends");
     private readonly MainWindow mainWindow;
@@ -144,6 +145,12 @@ public sealed class Plugin : IDalamudPlugin
 
     private void OnFrameworkUpdate(IFramework _)
     {
+        // Las flechas las usa el combobox de prendas o mods: el juego no las recibe.
+        if (mainWindow.ArrowsCaptured)
+        {
+            Keys[Dalamud.Game.ClientState.Keys.VirtualKey.UP] = false;
+            Keys[Dalamud.Game.ClientState.Keys.VirtualKey.DOWN] = false;
+        }
         temporaryMods.RemoveLeftovers();
         try { link.Tick(); }
         catch (Exception e)

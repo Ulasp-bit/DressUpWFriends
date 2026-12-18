@@ -134,13 +134,24 @@ public sealed partial class MainWindow
             ImGui.PopStyleColor(2);
             ImGui.SameLine();
         }
-        ImGui.SameLine(0, 20 * Scale);
+        // En ventanas angostas, lo que no cabe baja a la línea siguiente.
+        SameLineOrWrap(CheckboxWidth("Mirror"), 20 * Scale);
         ImGui.Checkbox("Mirror", ref boneMirror);
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Changing a left bone also changes the right one (and the other way around).");
-        ImGui.SameLine();
+        SameLineOrWrap(CheckboxWidth("Only changed"));
         ImGui.Checkbox("Only changed", ref bonesOnlyChanged);
-        ImGui.SameLine();
+        SameLineOrWrap(140 * Scale);
         SearchBoxInline("##boneSearch", "Search bones...", ref boneSearch);
+    }
+
+    private static float CheckboxWidth(string label) =>
+        ImGui.GetFrameHeight() + ImGui.GetStyle().ItemInnerSpacing.X + ImGui.CalcTextSize(label).X;
+
+    // Sigue en la misma línea si cabe algo de este ancho; si no, empieza una línea nueva.
+    private static void SameLineOrWrap(float width, float gap = -1)
+    {
+        ImGui.SameLine(0, gap);
+        if (ImGui.GetContentRegionAvail().X < width) ImGui.NewLine();
     }
     private bool BoneExists(string bone) => skeletonBones is null || skeletonBones.Contains(bone);
 
@@ -221,7 +232,8 @@ public sealed partial class MainWindow
         ImGui.TableSetupColumn("Y", ImGuiTableColumnFlags.WidthStretch);
         ImGui.TableSetupColumn("Z", ImGuiTableColumnFlags.WidthStretch);
         if (boneMode == BoneMode.Scale) ImGui.TableSetupColumn("All", ImGuiTableColumnFlags.WidthStretch);
-        ImGui.TableSetupColumn("Bone", ImGuiTableColumnFlags.WidthFixed, 150 * Scale);   // nombre a la derecha, como en Customize+
+        // Nombre a la derecha, como en Customize+; más angosto si la ventana es chica (se recorta con "...").
+        ImGui.TableSetupColumn("Bone", ImGuiTableColumnFlags.WidthFixed, Math.Clamp(ImGui.GetContentRegionAvail().X * 0.25f, 90 * Scale, 150 * Scale));
         foreach (var bone in bones) DrawBone(bone);
         ImGui.EndTable();
     }

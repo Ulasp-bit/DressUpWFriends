@@ -45,7 +45,8 @@ public sealed partial class MainWindow
         else
         {
             // Customize+: perfil y tamaño a la izquierda, todos los huesos a la derecha.
-            if (ImGui.BeginChild("##bodyProfile", new Vector2(290 * Scale, -footer), true)) Timed("body editor", () => DrawBodyEditor(index));
+            var profileWidth = Math.Clamp(ImGui.GetContentRegionAvail().X * 0.3f, 200 * Scale, 290 * Scale);
+            if (ImGui.BeginChild("##bodyProfile", new Vector2(profileWidth, -footer), true)) Timed("body editor", () => DrawBodyEditor(index));
             ImGui.EndChild();
             ImGui.SameLine();
             if (ImGui.BeginChild("##bones", new Vector2(0, -footer), true)) Timed("bones", () => DrawBonesPanel(index));
@@ -71,14 +72,16 @@ public sealed partial class MainWindow
         var style = ImGui.GetStyle();
         var rowY = ImGui.GetCursorPosY();
 
+        var saveWidth = ImGui.CalcTextSize("Save look").X + style.FramePadding.X * 2 + 32 * Scale;
+        // En ventanas angostas el botón se acorta para que quepa el mensaje.
+        var narrow = ImGui.GetContentRegionAvail().X < ImGui.CalcTextSize("Revert all changes").X + saveWidth + h + 300 * Scale;
         ImGui.BeginDisabled(!dresser.HasChanges);
-        if (ImGui.Button("Revert all changes", new Vector2(0, h)))
+        if (ImGui.Button(narrow ? "Revert###revertAll" : "Revert all changes###revertAll", new Vector2(0, h)))
             Report(dresser.RevertAll(index));
         ImGui.EndDisabled();
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             ImGui.SetTooltip("Go back to exactly how you looked before your first change here.\nMods are only enabled temporarily.");
 
-        var saveWidth = ImGui.CalcTextSize("Save look").X + style.FramePadding.X * 2 + 32 * Scale;
         var saveX = ImGui.GetContentRegionMax().X - saveWidth;
         var refreshX = saveX - h - 12 * Scale;
 
@@ -172,15 +175,19 @@ public sealed partial class MainWindow
         // Tintes arriba. Los avanzados se abren en una ventana aparte, pegada a la derecha.
         // Si ya lleva algo, se re-aplica al cambiar el tinte; si no, se usan al ponerse una prenda.
         var dyeCount = currentItem?.DyeCount ?? 2;
-        if (DrawDyeCombo("Dye 1", data.Dyes, ref dye1, enabled: dyeCount >= 1) && currentItem is not null)
+        // Los dos selectores se angostan si la ventana es chica (hasta 100, como mucho 170).
+        var style = ImGui.GetStyle();
+        var perDye = ImGui.GetFrameHeight() + style.ItemSpacing.X + style.ItemInnerSpacing.X + ImGui.CalcTextSize("Dye 1").X;
+        var comboWidth = Math.Clamp((ImGui.GetContentRegionAvail().X - 2 * perDye - style.ItemSpacing.X) / 2, 100 * Scale, 170 * Scale);
+        if (DrawDyeCombo("Dye 1", data.Dyes, ref dye1, enabled: dyeCount >= 1, comboWidth) && currentItem is not null)
             ChangeVanillaDye(index, currentWorn.ItemId);
         ImGui.SameLine();
-        if (DrawDyeCombo("Dye 2", data.Dyes, ref dye2, enabled: dyeCount >= 2) && currentItem is not null)
+        if (DrawDyeCombo("Dye 2", data.Dyes, ref dye2, enabled: dyeCount >= 2, comboWidth) && currentItem is not null)
             ChangeVanillaDye(index, currentWorn.ItemId);
-        // A la derecha, alineado con Equip.
+        // A la derecha, alineado con Equip; si no cabe en la línea, baja a la siguiente.
         var advancedLabel = advancedDyes ? "Advanced dyes <<" : "Advanced dyes >>";
-        var advancedWidth = ImGui.CalcTextSize(advancedLabel).X + ImGui.GetStyle().FramePadding.X * 2;
-        ImGui.SameLine(Math.Max(ImGui.GetCursorPosX(), ImGui.GetContentRegionMax().X - advancedWidth));
+        var advancedWidth = ImGui.CalcTextSize(advancedLabel).X + style.FramePadding.X * 2;
+        SameLineAtRight(advancedWidth);
         var wasOpen = advancedDyes;
         if (wasOpen) ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetColorU32(ImGuiCol.ButtonActive));
         if (ImGui.Button(advancedDyes ? "Advanced dyes <<" : "Advanced dyes >>")) advancedDyes = !advancedDyes;
@@ -211,7 +218,9 @@ public sealed partial class MainWindow
         ImGui.SetNextItemWidth(-1);
         var nothing = selectedSlot.NothingId();
         var wearsNothing = nothing is not null && currentItem is null;
-        if (!ImGui.BeginCombo("##itemCombo", currentItem?.Name ?? (wearsNothing ? "None" : "Choose an item..."), ImGuiComboFlags.HeightLarge)) return;
+        var open = ImGui.BeginCombo("##itemCombo", currentItem?.Name ?? (wearsNothing ? "None" : "Choose an item..."), ImGuiComboFlags.HeightLarge);
+        if (ComboArrows("items", open) is var step and not 0) StepItem(data, index, currentItem, wearsNothing, step);
+        if (!open) return;
 
         SearchBox("##itemSearch", $"Search {selectedSlot.DisplayName().ToLowerInvariant()} items...", ref itemSearch);
         // "None" (quitarse la prenda) siempre arriba; las armas no pueden quedar vacías.
@@ -229,6 +238,57 @@ public sealed partial class MainWindow
         ImGui.EndCombo();
     }
 
+    // Flechas en el combobox de prendas: se pone la anterior o la siguiente de la lista (con la búsqueda
+    // que haya escrita), igual que al hacer clic. "None" va primero, como en la lista.
+    private sealed record ItemChoice(uint Id);
+
+    private void StepItem(Catalogs data, int index, CatalogItem? currentItem, bool wearsNothing, int step)
+    {
+        var nothing = selectedSlot.NothingId();
+        var choices = new List<ItemChoice>();
+        if (nothing is { } none && (itemSearch.Length == 0 || "none".Contains(itemSearch.Trim(), StringComparison.OrdinalIgnoreCase)))
+            choices.Add(new ItemChoice((uint)none));
+        choices.AddRange(data.Items.Search(selectedSlot, itemSearch, int.MaxValue).Select(i => new ItemChoice(i.Id)));
+        var current = wearsNothing && nothing is { } n ? (uint)n : currentItem?.Id;
+        if (ListStep.Next(choices, c => c.Id == current, step) is not { } next) return;
+        Report(next.Id == nothing ? dresser.Dress(index, selectedSlot, next.Id, 0, 0) : dresser.Dress(index, selectedSlot, next.Id, dye1, dye2));
+    }
+
+    // Tras hacer clic en un combobox (aunque ya esté cerrado), ↑/↓ eligen el anterior o el siguiente sin
+    // abrirlo. Deja de responder al hacer clic en otra parte o si la ventana pierde el foco. Mientras
+    // responde, el combobox tiene un borde violeta. Devuelve -1, +1 o 0.
+    private string? arrowCombo;
+    private DateTime arrowComboSeen;
+
+    // Para que el juego no use esas flechas (mover o girar la cámara) mientras las usa el combobox.
+    public bool ArrowsCaptured => arrowCombo is not null && DateTime.UtcNow - arrowComboSeen < TimeSpan.FromMilliseconds(250);
+
+    private int ComboArrows(string id, bool open)
+    {
+        // Si el combobox dejó de dibujarse un rato (otra página u otro espacio), ya no responde.
+        if (arrowCombo == id && !ArrowsCaptured) arrowCombo = null;
+        if (open)
+        {
+            arrowCombo = id;
+            arrowComboSeen = DateTime.UtcNow;
+            return 0;
+        }
+        if (ImGui.IsItemClicked()) arrowCombo = id;
+        else if (arrowCombo == id && ImGui.IsMouseClicked(ImGuiMouseButton.Left) && !ImGui.IsItemHovered()) arrowCombo = null;
+        if (arrowCombo == id && !ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows)) arrowCombo = null;
+        if (arrowCombo != id) return 0;
+
+        arrowComboSeen = DateTime.UtcNow;
+        ImGui.GetWindowDrawList().AddRect(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), ImGui.GetColorU32(Theme.Violet),
+            ImGui.GetStyle().FrameRounding, ImDrawFlags.None, 1.5f * Scale);
+        if (ImGui.GetIO().WantTextInput) return 0;
+        // Al vestir a tu pareja, una prenda por tecla (mantenerla pulsada mandaría muchas órdenes).
+        var repeat = !dressPartner;
+        if (ImGui.IsKeyPressed(ImGuiKey.DownArrow, repeat)) return 1;
+        if (ImGui.IsKeyPressed(ImGuiKey.UpArrow, repeat)) return -1;
+        return 0;
+    }
+
     // Combobox con buscador de mods de Penumbra que cambian este espacio. Al elegir uno aparecen, debajo,
     // su prenda (otro combobox), el botón Equip y sus opciones.
     private void DrawModPicker(int index, CatalogItem? currentItem)
@@ -236,7 +296,12 @@ public sealed partial class MainWindow
         var catalog = mods();
         ImGui.SetNextItemWidth(-1);
         var preview = openMod is { } open ? open.Name + (dresser.IsModActive(open.Directory) ? "  (on)" : "") : "Choose a mod...";
-        if (ImGui.BeginCombo("##modCombo", preview, ImGuiComboFlags.HeightLarge))
+        var listOpen = ImGui.BeginCombo("##modCombo", preview, ImGuiComboFlags.HeightLarge);
+        // Con las flechas solo se elige el mod (se ven sus opciones); ponérselo sigue siendo con Equip.
+        if (ComboArrows("mods", listOpen) is var step and not 0 && catalog is not null
+            && ListStep.Next(catalog.Search(selectedSlot, modSearch), m => m.Mod == openMod, step) is { } next)
+            OpenMod(next.Mod, next.Items);
+        if (listOpen)
         {
             SearchBox("##modSearch", "Search by mod or item name...", ref modSearch);
             if (catalog is null)
@@ -316,7 +381,7 @@ public sealed partial class MainWindow
         var width = Math.Max(90 * Scale, ImGui.CalcTextSize(label).X + style.FramePadding.X * 2);
         var reloadWidth = ImGui.CalcTextSize("Reload mods").X + style.FramePadding.X * 2;
 
-        ImGui.SameLine(ImGui.GetContentRegionMax().X - width - style.ItemSpacing.X - reloadWidth);
+        SameLineAtRight(width + style.ItemSpacing.X + reloadWidth);
         if (ImGui.Button("Reload mods"))
         {
             modOptions.Clear();
@@ -332,6 +397,16 @@ public sealed partial class MainWindow
             ImGui.SetTooltip(hasItem
                 ? $"The mod is enabled only temporarily, with priority {PenumbraIpc.TemporaryPriority:N0} so it wins over your other mods."
                 : "Choose a mod first.");
+    }
+
+    // Sigue en la misma línea pegado a la derecha si cabe algo de este ancho; si no, en la línea siguiente
+    // (también a la derecha). Para que nada se salga en ventanas angostas.
+    private static void SameLineAtRight(float width)
+    {
+        var x = ImGui.GetContentRegionMax().X - width;
+        ImGui.SameLine();
+        if (ImGui.GetCursorPosX() > x) ImGui.NewLine();
+        ImGui.SetCursorPosX(Math.Max(ImGui.GetCursorPosX(), x));
     }
 
     private void OpenMod(ModRef mod, IReadOnlyList<CatalogItem> items)
@@ -366,7 +441,8 @@ public sealed partial class MainWindow
         {
             if (group.IsSingle)
             {
-                ImGui.SetNextItemWidth(260);
+                var labelRoom = ImGui.CalcTextSize(group.Name).X + ImGui.GetStyle().ItemInnerSpacing.X;
+                ImGui.SetNextItemWidth(Math.Clamp(ImGui.GetContentRegionAvail().X - labelRoom, 120 * Scale, 260 * Scale));
                 var current = selection.Selected(group.Name).FirstOrDefault() ?? "";
                 if (ImGui.BeginCombo($"{group.Name}###grp{mod.Directory}{group.Name}", current))
                 {
@@ -446,7 +522,7 @@ public sealed partial class MainWindow
     }
 
     // Selector de tinte con muestra de color y buscador. Devuelve true si cambió.
-    private bool DrawDyeCombo(string label, DyeCatalog dyes, ref byte dyeId, bool enabled)
+    private bool DrawDyeCombo(string label, DyeCatalog dyes, ref byte dyeId, bool enabled, float width)
     {
         var current = dyes.Get(dyeId);
         var changed = false;
@@ -454,7 +530,7 @@ public sealed partial class MainWindow
         ImGui.BeginDisabled(!enabled);
         ImGui.ColorButton($"##{label}swatch", current.Id == 0 ? Vector4.Zero : current.Color, ImGuiColorEditFlags.NoTooltip, new Vector2(ImGui.GetFrameHeight()));
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(170);
+        ImGui.SetNextItemWidth(width);
         if (ImGui.BeginCombo($"{label}##combo", current.Name))
         {
             ImGui.SetNextItemWidth(-1);
