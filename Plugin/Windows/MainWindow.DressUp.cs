@@ -225,9 +225,9 @@ public sealed partial class MainWindow
         SearchBox("##itemSearch", $"Search {selectedSlot.DisplayName().ToLowerInvariant()} items...", ref itemSearch);
         // "None" (quitarse la prenda) siempre arriba; las armas no pueden quedar vacías.
         var noneRow = nothing is not null && (itemSearch.Length == 0 || "none".Contains(itemSearch.Trim(), StringComparison.OrdinalIgnoreCase));
-        var results = data.Items.Search(selectedSlot, itemSearch, int.MaxValue);
+        var results = data.Items.Search(selectedSlot, itemSearch, int.MaxValue, WeaponType(currentItem));
         var count = results.Count + (noneRow ? 1 : 0);
-        if (count == 0) ImGui.TextColored(Grey, "No items found.");
+        if (count == 0) ImGui.TextColored(Grey, WeaponType(currentItem) == NoWeaponType ? "Your weapon uses both hands: nothing goes here." : "No items found.");
         else if (BeginComboList("##itemList", count))
         {
             // Al abrir, la lista empieza en la prenda que llevas (centrada).
@@ -255,6 +255,18 @@ public sealed partial class MainWindow
         if (count > 0) ImGui.EndChild();
         ImGui.EndCombo();
     }
+
+    // En main hand y off hand, solo armas del tipo que lleva el personaje (las de otras clases no se pueden
+    // probar). En los demás espacios no filtra. Con un arma a dos manos la mano secundaria va vacía: ahí
+    // no hay nada que probar (sin filtro saldrían todos los escudos y herramientas).
+    private ushort WeaponType(CatalogItem? currentItem)
+    {
+        if (selectedSlot == EquipSlot.OffHand && currentItem is null && worn.TryGetValue(EquipSlot.MainHand, out var main) && main.ItemId != 0)
+            return NoWeaponType;
+        return ItemCatalog.SameTypeAs(selectedSlot, currentItem);
+    }
+
+    private const ushort NoWeaponType = ushort.MaxValue;   // ninguna prenda tiene esta categoría
 
     // La lista de un combobox con buscador: el buscador queda fijo arriba y solo la lista se desplaza
     // (hasta 15 filas a la vista). Siempre hay que cerrarla con ImGui.EndChild().
@@ -299,7 +311,7 @@ public sealed partial class MainWindow
         var choices = new List<ItemChoice>();
         if (nothing is { } none && (itemSearch.Length == 0 || "none".Contains(itemSearch.Trim(), StringComparison.OrdinalIgnoreCase)))
             choices.Add(new ItemChoice((uint)none));
-        choices.AddRange(data.Items.Search(selectedSlot, itemSearch, int.MaxValue).Select(i => new ItemChoice(i.Id)));
+        choices.AddRange(data.Items.Search(selectedSlot, itemSearch, int.MaxValue, WeaponType(currentItem)).Select(i => new ItemChoice(i.Id)));
         var current = wearsNothing && nothing is { } n ? (uint)n : currentItem?.Id;
         if (ListStep.Next(choices, c => c.Id == current, step) is not { } next) return;
         Report(next.Id == nothing ? dresser.Dress(index, selectedSlot, next.Id, 0, 0) : dresser.Dress(index, selectedSlot, next.Id, dye1, dye2));
@@ -372,7 +384,7 @@ public sealed partial class MainWindow
         var listOpen = ImGui.BeginCombo("##modCombo", preview, ImGuiComboFlags.HeightLarge);
         // Con las flechas solo se elige el mod (se ven sus opciones); ponérselo sigue siendo con Equip.
         if (ComboArrows("mods", listOpen) is var step and not 0 && catalog is not null
-            && ListStep.Next(catalog.Search(selectedSlot, modSearch), m => m.Mod == openMod, step) is { } next)
+            && ListStep.Next(catalog.Search(selectedSlot, modSearch, WeaponType(currentItem)), m => m.Mod == openMod, step) is { } next)
             OpenMod(next.Mod, next.Items);
         if (listOpen)
         {
@@ -383,7 +395,7 @@ public sealed partial class MainWindow
             }
             else
             {
-                var results = catalog.Search(selectedSlot, modSearch);
+                var results = catalog.Search(selectedSlot, modSearch, WeaponType(currentItem));
                 if (results.Count == 0)
                     ImGui.TextColored(Grey, catalog.Count == 0 ? "No Penumbra mods that change gear were found." : "No mods found for this slot.");
                 else if (BeginComboList("##modList", results.Count))
@@ -422,7 +434,7 @@ public sealed partial class MainWindow
     // El mod elegido: su prenda para este espacio, el botón para equipar y sus opciones.
     private void DrawModDetail(int index, ModRef mod, CatalogItem? currentItem)
     {
-        var items = mods()?.Search(selectedSlot, "").FirstOrDefault(m => m.Mod.Directory == mod.Directory)?.Items ?? [];
+        var items = mods()?.Search(selectedSlot, "", WeaponType(currentItem)).FirstOrDefault(m => m.Mod.Directory == mod.Directory)?.Items ?? [];
         if (items.Count == 0)
         {
             ImGui.TextColored(Grey, "This mod doesn't change anything in this slot.");
@@ -458,7 +470,7 @@ public sealed partial class MainWindow
     {
         var style = ImGui.GetStyle();
         var mod = openMod;
-        var hasItem = mod is not null && (mods()?.Search(selectedSlot, "").FirstOrDefault(m => m.Mod.Directory == mod.Directory)?.Items.Count ?? 0) > 0;
+        var hasItem = mod is not null && (mods()?.Search(selectedSlot, "", WeaponType(currentItem)).FirstOrDefault(m => m.Mod.Directory == mod.Directory)?.Items.Count ?? 0) > 0;
         var wearingIt = mod is not null && dresser.IsModActive(mod.Directory) && currentItem?.Id == openModItem;
         var label = wearingIt ? "Apply again" : "Equip";
         var width = Math.Max(90 * Scale, ImGui.CalcTextSize(label).X + style.FramePadding.X * 2);

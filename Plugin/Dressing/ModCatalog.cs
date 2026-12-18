@@ -26,15 +26,15 @@ public sealed class ModCatalog
     public int Count => mods.Length;
 
     // Mods con prendas para el espacio. Cada palabra de la búsqueda debe aparecer en el nombre del mod
-    // o en el de la prenda.
-    public IReadOnlyList<ModMatch> Search(EquipSlot slot, string? query)
+    // o en el de la prenda. category: solo prendas de esa categoría (0 = todas; ver ItemCatalog.SameTypeAs).
+    public IReadOnlyList<ModMatch> Search(EquipSlot slot, string? query, ushort category = 0)
     {
         var words = (query ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var results = new List<ModMatch>();
         foreach (var (mod, items) in mods)
         {
             var matching = items
-                .Where(i => i.Slots.Contains(slot))
+                .Where(i => i.Slots.Contains(slot) && (category == 0 || i.Category == category))
                 .Where(i => words.All(w => mod.Name.Contains(w, StringComparison.OrdinalIgnoreCase)
                                         || i.Name.Contains(w, StringComparison.OrdinalIgnoreCase)))
                 .ToList();

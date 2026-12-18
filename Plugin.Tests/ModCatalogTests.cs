@@ -110,3 +110,28 @@ public class ModCatalogTests
         Assert.Single(Assert.Single(catalog.Search(EquipSlot.Legs, "")).Items);
     }
 }
+
+// Mods de armas: como con las prendas del juego, solo los del tipo de arma que llevas.
+public class ModWeaponTypeTests
+{
+    private const ushort Sword = 1, Book = 7;
+
+    [Fact]
+    public void Weapon_mods_of_another_type_are_left_out()
+    {
+        var items = new ItemCatalog(
+        [
+            new CatalogItem(1, "Sword A", new HashSet<EquipSlot> { EquipSlot.MainHand }, 2, 0, Sword),
+            new CatalogItem(2, "Grimoire", new HashSet<EquipSlot> { EquipSlot.MainHand }, 2, 0, Book),
+        ]);
+        var names = new Dictionary<string, string> { ["sword-dir"] = "Shiny Sword", ["book-dir"] = "Shiny Book" };
+        var catalog = ModCatalogBuilder.Build(names,
+        [
+            new RawModItems("sword-dir", [new RawChangedItem("Sword A", 1, 1)]),
+            new RawModItems("book-dir", [new RawChangedItem("Grimoire", 1, 2)]),
+        ], items);
+
+        Assert.Equal(["Shiny Sword"], catalog.Search(EquipSlot.MainHand, "", Sword).Select(m => m.Mod.Name));
+        Assert.Equal(2, catalog.Search(EquipSlot.MainHand, "", 0).Count);
+    }
+}
