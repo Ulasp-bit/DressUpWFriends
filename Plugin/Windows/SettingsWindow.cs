@@ -149,6 +149,15 @@ public sealed class SettingsWindow : Window
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Off: you keep the outfit after the session.\nIf you choose not to save the look, you always go back to your own look.");
 
+        var bringBack = config.BringBackModsOnRevert;
+        if (ImGui.Checkbox("Turn your mods back on when reverting", ref bringBack))
+        {
+            config.BringBackModsOnRevert = bringBack;
+            save();
+        }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("If someone changes your glamour in Glamourer during the session, Glamourer turns off\nthe mods of your old look. With this on, \"Revert all changes\" turns them back on,\nwith the same options. Off: only your glamour comes back.");
+
         var notify = config.ShowTransferNotifications;
         if (ImGui.Checkbox("Show notifications while mods are received or sent", ref notify))
         {

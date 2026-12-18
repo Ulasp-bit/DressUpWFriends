@@ -29,6 +29,9 @@ public sealed class Configuration : IPluginConfiguration
     // Al terminar una sesión, volver al look de antes (si no guardaste el look, se vuelve siempre).
     public bool RevertOnSessionEnd { get; set; } = true;
 
+    // "Revert all" también vuelve a activar los mods que estaban activos antes del primer cambio.
+    public bool BringBackModsOnRevert { get; set; } = false;
+
     // Al terminar la sesión, preguntar si guardar el look (si no, se descarta lo de la pareja).
     public bool AskToSaveOnEnd { get; set; } = true;
 

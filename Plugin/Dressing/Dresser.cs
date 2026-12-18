@@ -128,6 +128,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         var hadDyes = RevertTouchedRows(objectIndex);
         var restored = snapshot.Restore(state => glamourer.RestoreState(objectIndex, state) == GlamourerApiEc.Success);
         var hadLost = restored == RestoreResult.Restored && RestoreLostMods(objectIndex);
+        modsBefore = null;
         if (hadMods || hadLost) penumbra.Redraw(objectIndex);
 
         return restored switch
@@ -359,6 +360,10 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
         return true;
     }
 
+    // Ajuste: al revertir, volver a activar los mods que estaban activos antes (los que Glamourer quitó
+    // si alguien cambió el glamour durante la sesión). Apagado, "Revert all" solo devuelve el glamour.
+    public Func<bool> BringBackModsOnRevert { get; set; } = () => false;
+
     // Mods activos antes del primer cambio (para devolverlos al revertir) y colecciones donde los devolvimos.
     private Dictionary<string, EnabledMod>? modsBefore;
     private readonly HashSet<Guid> restoredIn = [];
@@ -382,7 +387,7 @@ public sealed class Dresser(GlamourerIpc glamourer, PenumbraIpc penumbra, Custom
     {
         var before = modsBefore;
         modsBefore = null;
-        if (before is null) return false;
+        if (before is null || !BringBackModsOnRevert()) return false;
         Dictionary<string, EnabledMod>? now;
         try { now = penumbra.EnabledMods(objectIndex); }
         catch (Exception) { return false; }

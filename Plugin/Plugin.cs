@@ -51,8 +51,8 @@ public sealed class Plugin : IDalamudPlugin
         penumbra = new PenumbraIpc(PluginInterface);
         glamourer = new GlamourerIpc(PluginInterface);
         customizePlus = new CustomizePlusIpc(PluginInterface);
-        dresser = new Dresser(glamourer, penumbra, customizePlus);
         config = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+        dresser = new Dresser(glamourer, penumbra, customizePlus) { BringBackModsOnRevert = () => config.BringBackModsOnRevert };
         var fileStore = new FileStore(Path.Combine(PluginInterface.GetPluginConfigDirectory(), "files"));
         temporaryMods = new TemporaryMods(config, () => PluginInterface.SavePluginConfig(config), penumbra);
         link = new PartnerLink(config, () => PluginInterface.SavePluginConfig(config), glamourer, customizePlus, dresser, penumbra, fileStore, temporaryMods, Log,
