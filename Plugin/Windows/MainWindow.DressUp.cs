@@ -224,18 +224,69 @@ public sealed partial class MainWindow
 
         SearchBox("##itemSearch", $"Search {selectedSlot.DisplayName().ToLowerInvariant()} items...", ref itemSearch);
         // "None" (quitarse la prenda) siempre arriba; las armas no pueden quedar vacías.
-        if (nothing is { } none && (itemSearch.Length == 0 || "none".Contains(itemSearch.Trim(), StringComparison.OrdinalIgnoreCase))
-            && ImGui.Selectable("None###itemNone", wearsNothing))
-            Report(dresser.Dress(index, selectedSlot, none, 0, 0));
-        var results = data.Items.Search(selectedSlot, itemSearch);
-        foreach (var item in results)
+        var noneRow = nothing is not null && (itemSearch.Length == 0 || "none".Contains(itemSearch.Trim(), StringComparison.OrdinalIgnoreCase));
+        var results = data.Items.Search(selectedSlot, itemSearch, int.MaxValue);
+        var count = results.Count + (noneRow ? 1 : 0);
+        if (count == 0) ImGui.TextColored(Grey, "No items found.");
+        else if (BeginComboList("##itemList", count))
         {
-            if (ImGui.Selectable($"{item.Name}###item{item.Id}", item.Id == currentItem?.Id))
-                Report(dresser.Dress(index, selectedSlot, item.Id, dye1, dye2));
+            // Al abrir, la lista empieza en la prenda que llevas (centrada).
+            int SelectedRow()
+            {
+                if (wearsNothing && noneRow) return 0;
+                for (var i = 0; i < results.Count; i++)
+                    if (results[i].Id == currentItem?.Id) return i + (noneRow ? 1 : 0);
+                return -1;
+            }
+            // Son miles de prendas: solo se dibujan las filas que se ven (todas miden lo mismo).
+            foreach (var row in VisibleComboRows(count, SelectedRow))
+            {
+                if (noneRow && row == 0)
+                {
+                    if (ImGui.Selectable("None###itemNone", wearsNothing))
+                        ComboChosen(dresser.Dress(index, selectedSlot, nothing!.Value, 0, 0));
+                    continue;
+                }
+                var item = results[row - (noneRow ? 1 : 0)];
+                if (ImGui.Selectable($"{item.Name}###item{item.Id}", item.Id == currentItem?.Id))
+                    ComboChosen(dresser.Dress(index, selectedSlot, item.Id, dye1, dye2));
+            }
         }
-        if (results.Count == 0) ImGui.TextColored(Grey, "No items found.");
-        else if (results.Count >= 200) ImGui.TextColored(Grey, "Showing the first 200. Type to narrow down.");
+        if (count > 0) ImGui.EndChild();
         ImGui.EndCombo();
+    }
+
+    // La lista de un combobox con buscador: el buscador queda fijo arriba y solo la lista se desplaza
+    // (hasta 15 filas a la vista). Siempre hay que cerrarla con ImGui.EndChild().
+    private static bool BeginComboList(string id, int rows) =>
+        ImGui.BeginChild(id, new Vector2(0, ImGui.GetTextLineHeightWithSpacing() * Math.Clamp(rows, 1, 15)), false);
+
+    // Filas que se ven en una lista larga de filas iguales (dentro de BeginComboList): las demás no se
+    // dibujan, solo ocupan su lugar. Al abrir, se desplaza para dejar centrada la fila elegida.
+    private static IEnumerable<int> VisibleComboRows(int count, Func<int> selectedRow)
+    {
+        var rowHeight = ImGui.GetTextLineHeightWithSpacing();
+        var height = ImGui.GetWindowHeight();
+        if (ImGui.IsWindowAppearing() && selectedRow() is var selected and >= 0)
+            ImGui.SetScrollY(Math.Max(0, selected * rowHeight - (height - rowHeight) / 2));
+        var top = ImGui.GetCursorPosY();
+        var first = Math.Max(0, (int)(ImGui.GetScrollY() / rowHeight) - 1);
+        var last = Math.Min(count, first + (int)(height / rowHeight) + 3);
+        for (var row = first; row < last; row++)
+        {
+            ImGui.SetCursorPosY(top + row * rowHeight);
+            yield return row;
+        }
+        // Lo que no se dibujó también cuenta para el largo de la lista (y su barra de desplazamiento).
+        ImGui.SetCursorPosY(top + count * rowHeight - ImGui.GetStyle().ItemSpacing.Y);
+        ImGui.Dummy(new Vector2(1, 0));
+    }
+
+    // Se eligió algo en la lista (que está dentro de una ventana hija): se informa y se cierra el combobox.
+    private void ComboChosen(ActionResult result)
+    {
+        Report(result);
+        ImGui.CloseCurrentPopup();
     }
 
     // Flechas en el combobox de prendas: se pone la anterior o la siguiente de la lista (con la búsqueda
@@ -333,25 +384,35 @@ public sealed partial class MainWindow
             else
             {
                 var results = catalog.Search(selectedSlot, modSearch);
-                foreach (var match in results)
-                {
-                    var active = dresser.IsModActive(match.Mod.Directory);
-                    var items = match.Items.Count == 1 ? match.Items[0].Name : $"{match.Items.Count} items";
-                    // Dressing your partner: the mods they have too stand out (they won't need to download them).
-                    var both = dressPartner && link.PartnerHasMod(match.Mod.Directory, match.Mod.Name);
-                    if (both) ImGui.PushStyleColor(ImGuiCol.Text, Theme.Good);
-                    if (ImGui.Selectable($"{match.Mod.Name}{(active ? "  (on)" : "")}###mod{match.Mod.Directory}", openMod == match.Mod))
-                        OpenMod(match.Mod, match.Items);
-                    if (both)
-                    {
-                        ImGui.PopStyleColor();
-                        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Your partner has this mod too.\nIf it's the same version, nothing needs to be sent.");
-                    }
-                    ImGui.SameLine();
-                    ImGui.TextColored(Grey, $"  {items}");
-                }
                 if (results.Count == 0)
                     ImGui.TextColored(Grey, catalog.Count == 0 ? "No Penumbra mods that change gear were found." : "No mods found for this slot.");
+                else if (BeginComboList("##modList", results.Count))
+                {
+                    foreach (var match in results)
+                    {
+                        var active = dresser.IsModActive(match.Mod.Directory);
+                        var items = match.Items.Count == 1 ? match.Items[0].Name : $"{match.Items.Count} items";
+                        // Dressing your partner: the mods they have too stand out (they won't need to download them).
+                        var both = dressPartner && link.PartnerHasMod(match.Mod.Directory, match.Mod.Name);
+                        var chosen = openMod == match.Mod;
+                        if (both) ImGui.PushStyleColor(ImGuiCol.Text, Theme.Good);
+                        if (ImGui.Selectable($"{match.Mod.Name}{(active ? "  (on)" : "")}###mod{match.Mod.Directory}", chosen))
+                        {
+                            OpenMod(match.Mod, match.Items);
+                            ImGui.CloseCurrentPopup();
+                        }
+                        // Al abrir, la lista empieza en el mod elegido (centrado).
+                        if (chosen && ImGui.IsWindowAppearing()) ImGui.SetScrollHereY(0.5f);
+                        if (both)
+                        {
+                            ImGui.PopStyleColor();
+                            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Your partner has this mod too.\nIf it's the same version, nothing needs to be sent.");
+                        }
+                        ImGui.SameLine();
+                        ImGui.TextColored(Grey, $"  {items}");
+                    }
+                }
+                if (results.Count > 0) ImGui.EndChild();
             }
             ImGui.EndCombo();
         }
