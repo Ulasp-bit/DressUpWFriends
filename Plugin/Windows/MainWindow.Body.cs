@@ -298,9 +298,11 @@ public sealed partial class MainWindow
         var what = boneMode.ToString().ToLowerInvariant();
         var neutral = value.WithAttribute(attribute, BoneTransform.Identity);
         var original = value.WithAttribute(attribute, dresser.OriginalBone(bone.Code));
+        // Cuadrados del mismo tamaño: así caben justos en la columna (cada icono mide distinto).
+        var square = new Vector2(ImGui.GetFrameHeight());
 
         ImGui.BeginDisabled(neutral == value);
-        if (ImGuiComponents.IconButton("##default", FontAwesomeIcon.Recycle))
+        if (ImGuiComponents.IconButton("##default", FontAwesomeIcon.Recycle, square))
         {
             pendingBone = null;
             QueueBone(bone.Code, neutral, boneMirror);
@@ -310,7 +312,7 @@ public sealed partial class MainWindow
 
         ImGui.SameLine();
         ImGui.BeginDisabled(original == value);
-        if (ImGuiComponents.IconButton("##revert", FontAwesomeIcon.ArrowCircleLeft))
+        if (ImGuiComponents.IconButton("##revert", FontAwesomeIcon.ArrowCircleLeft, square))
         {
             pendingBone = null;
             QueueBone(bone.Code, original, boneMirror);
@@ -321,7 +323,7 @@ public sealed partial class MainWindow
         ImGui.SameLine();
         var propagates = dresser.BonePropagates(bone.Code, attribute);
         if (propagates) ImGui.PushStyleColor(ImGuiCol.Text, Theme.Lilac);
-        var clicked = ImGuiComponents.IconButton("##propagate", FontAwesomeIcon.Link);
+        var clicked = ImGuiComponents.IconButton("##propagate", FontAwesomeIcon.Link, square);
         if (propagates) ImGui.PopStyleColor();
         if (clicked && TargetIndex() is { } index)
         {
