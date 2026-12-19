@@ -1,11 +1,11 @@
 {
-  "Author": "Ulasp-bit",
+  "Author": "voidseam",
   "Name": "DressUpWFriends",
   "InternalName": "DressUpWFriends",
   "Punchline": "Dress up your friends, live.",
   "Description": "Pair with a friend and dress them up: glamour, dyes, Customize+ and Penumbra mods. Everything is temporary until they decide to keep it.",
   "ApplicableVersion": "any",
-  "RepoUrl": "https://github.com/Ulasp-bit/DressUpWFriends",
+  "RepoUrl": "https://github.com/voidseam/DressUpWFriends",
   "Tags": [ "glamourer", "penumbra", "customize+", "glamour", "social" ],
   "DalamudApiLevel": 15,
   "LoadRequiredState": 1,
