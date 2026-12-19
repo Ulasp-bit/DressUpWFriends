@@ -28,6 +28,14 @@ public sealed class TransferNotifications(Action cancelTransfers) : IDisposable
         sending.Update(sendFiles, 0, now);
     }
 
+    // Se cancelaron las transferencias, desde aquí, desde la ventana o por tu pareja.
+    public void MarkCancelled()
+    {
+        var now = DateTime.UtcNow;
+        receiving.MarkCancelled(now);
+        sending.MarkCancelled(now);
+    }
+
     public void Draw()
     {
         if (!receiving.Visible && !sending.Visible) return;
@@ -56,15 +64,17 @@ public sealed class TransferNotifications(Action cancelTransfers) : IDisposable
         ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 8 * scale);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 1);
         ImGui.PushStyleColor(ImGuiCol.WindowBg, Theme.Panel);
-        ImGui.PushStyleColor(ImGuiCol.Border, lane.Done ? Theme.Good : Theme.Violet);
+        // Verde si terminó bien, amarillo si se canceló.
+        var ended = lane.Cancelled ? Theme.Warn : Theme.Good;
+        ImGui.PushStyleColor(ImGuiCol.Border, lane.Done ? ended : Theme.Violet);
         const ImGuiWindowFlags flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoSavedSettings
             | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoDocking | ImGuiWindowFlags.NoMove;
         var height = 0f;
         if (ImGui.Begin($"##duwfToast{lane.Title}", flags))
         {
-            var accent = lane.Done ? Theme.Good : Theme.Lilac;
+            var accent = lane.Done ? ended : Theme.Lilac;
             ImGui.PushFont(UiBuilder.IconFont);
-            ImGui.TextColored(accent, (lane.Done ? FontAwesomeIcon.Check : icon).ToIconString());
+            ImGui.TextColored(accent, (lane.Cancelled ? FontAwesomeIcon.Ban : lane.Done ? FontAwesomeIcon.Check : icon).ToIconString());
             ImGui.PopFont();
             ImGui.SameLine();
             ImGui.TextColored(Theme.Text, lane.Title);
@@ -77,7 +87,7 @@ public sealed class TransferNotifications(Action cancelTransfers) : IDisposable
             var overHide = ImGui.IsItemHovered();
             ImGui.TextColored(Theme.TextSoft, lane.Text);
 
-            ImGui.PushStyleColor(ImGuiCol.PlotHistogram, lane.Done ? Theme.Good : Theme.Violet);
+            ImGui.PushStyleColor(ImGuiCol.PlotHistogram, lane.Done ? ended : Theme.Violet);
             ImGui.PushStyleColor(ImGuiCol.FrameBg, Theme.Background);
             ImGui.ProgressBar(lane.Progress, new Vector2(-1, 6 * scale), "");
             ImGui.PopStyleColor(2);
@@ -90,11 +100,7 @@ public sealed class TransferNotifications(Action cancelTransfers) : IDisposable
                 var buttonWidth = ImGui.CalcTextSize(label).X + ImGui.GetStyle().FramePadding.X * 2;
                 ImGui.SetCursorPosX(ImGui.GetContentRegionMax().X - buttonWidth);
                 if (ImGui.SmallButton($"{label}##{lane.Title}"))
-                {
                     cancelTransfers();
-                    receiving.Cancel();
-                    sending.Cancel();
-                }
                 overCancel = ImGui.IsItemHovered();
             }
 

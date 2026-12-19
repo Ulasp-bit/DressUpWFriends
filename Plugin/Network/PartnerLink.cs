@@ -74,7 +74,7 @@ public sealed class PartnerLink : IDisposable
     private Guid? mirroredBody;
     private string? mirroredBodyJson;
     private bool mirroredScaled; // el reflejo cambió el tamaño general (C+ no lo devuelve solo)
-    private readonly Queue<(string Text, bool IsError)> results = new();
+    private readonly Queue<(string Text, bool IsError, bool IsWarning)> results = new();
 
     // Mods con archivos (fase 3)
     private FileTransfers? transfers;
@@ -322,6 +322,9 @@ public sealed class PartnerLink : IDisposable
         _ => $"\"{modName}\" wasn't downloaded: this session reached your download limit ({config.MaxDownloadGb} GB). You can raise it in Settings.",
     };
 
+    // Se cancelaron las transferencias (tú o tu pareja).
+    public event Action? TransfersCancelled;
+
     // Cancela todo lo que va y viene (lo que se descarga, lo que se envía y los mods por llegar) y se lo
     // dice a tu pareja para que haga lo mismo. fromPartner: lo pidió tu pareja (no se le vuelve a avisar).
     public void CancelTransfers(bool fromPartner = false)
@@ -337,11 +340,12 @@ public sealed class PartnerLink : IDisposable
         incoming.Clear();
         preparing.Clear();
         sentBundles.Clear(); // la próxima vez se manda la lista del mod otra vez
-        if (fromPartner) Tell("Your partner cancelled the mod transfers.", false);
+        TransfersCancelled?.Invoke();
+        if (fromPartner) Tell("Your partner cancelled the mod transfers.", false, warning: true);
         else
         {
             Send("cancel", new JObject());
-            Tell("Cancelled the mod transfers.", false);
+            Tell("Cancelled the mod transfers.", false, warning: true);
         }
     }
 
@@ -351,7 +355,7 @@ public sealed class PartnerLink : IDisposable
             : new Dictionary<string, IReadOnlyList<string>>();
 
     // Lo que respondió la pareja a tus órdenes, para mostrarlo.
-    public bool TryTakeResult(out (string Text, bool IsError) result) => results.TryDequeue(out result);
+    public bool TryTakeResult(out (string Text, bool IsError, bool IsWarning) result) => results.TryDequeue(out result);
 
     public void Tick()
     {
@@ -581,9 +585,9 @@ public sealed class PartnerLink : IDisposable
     }
 
     // Un mensaje para tu propia ventana.
-    private void Tell(string text, bool error)
+    private void Tell(string text, bool error, bool warning = false)
     {
-        results.Enqueue((text, error));
+        results.Enqueue((text, error, warning));
         while (results.Count > 20) results.Dequeue();
     }
 

@@ -66,6 +66,7 @@ public sealed class Plugin : IDalamudPlugin
             LocalPlayer, NearbyPlayers);
         cache.Link = link;
         transferNotifications = new TransferNotifications(() => link.CancelTransfers());
+        link.TransfersCancelled += transferNotifications.MarkCancelled;
         Framework.Update += OnFrameworkUpdate;
         ClientState.Logout += OnLogout;
         ClientState.ClassJobChanged += OnClassJobChanged;

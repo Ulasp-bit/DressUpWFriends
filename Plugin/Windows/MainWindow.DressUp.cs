@@ -89,13 +89,13 @@ public sealed partial class MainWindow
         if (lastResult is { Shown: null } fresh) lastResult = fresh with { Shown = DateTime.UtcNow };
         if (lastResult is { } r && UiText.MessageAlpha(r.Shown, DateTime.UtcNow) is var alpha and > 0)
         {
-            var color = Theme.WithAlpha(r.IsError ? Red : Green, alpha);
+            var color = Theme.WithAlpha(r.IsError ? Red : r.IsWarning ? Yellow : Green, alpha);
             // ImGui baja el texto que va en la misma línea que un botón (el relleno del botón): se descuenta.
             var textY = rowY + (h - ImGui.GetTextLineHeight()) / 2 - style.FramePadding.Y;
             ImGui.SameLine(0, 16 * Scale);
             ImGui.SetCursorPosY(textY);
             ImGui.PushFont(UiBuilder.IconFont);
-            ImGui.TextColored(color, (r.IsError ? FontAwesomeIcon.Times : FontAwesomeIcon.Check).ToIconString());
+            ImGui.TextColored(color, (r.IsError ? FontAwesomeIcon.Times : r.IsWarning ? FontAwesomeIcon.Ban : FontAwesomeIcon.Check).ToIconString());
             ImGui.PopFont();
             ImGui.SameLine();
             ImGui.SetCursorPosY(textY);

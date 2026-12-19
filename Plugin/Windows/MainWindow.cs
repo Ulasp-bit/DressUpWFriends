@@ -89,7 +89,7 @@ public sealed partial class MainWindow : Window
     private string dyeSearch = "";
     private byte dye1;
     private byte dye2;
-    private (string Text, bool IsError, DateTime? Shown)? lastResult;   // Shown: cuándo se vio por primera vez
+    private (string Text, bool IsError, DateTime? Shown, bool IsWarning)? lastResult;   // Shown: cuándo se vio por primera vez
 
     // "Save look": el mismo cuadro para el botón, al salir de la sesión y cuando tu pareja se va.
     private enum SaveMode { Normal, Leaving, PartnerLeft }
@@ -366,14 +366,14 @@ public sealed partial class MainWindow : Window
         {
             worn = [];
             materials = [];
-            lastResult = ("Could not read your current outfit from Glamourer.", true, null);
+            lastResult = ("Could not read your current outfit from Glamourer.", true, null, false);
         }
     }
 
     private void Report(ActionResult result)
     {
         lastAction = result.Message;
-        lastResult = (result.Message, result.IsError, null);
+        lastResult = (result.Message, result.IsError, null, false);
         RefreshWorn();
     }
 

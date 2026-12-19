@@ -17,7 +17,7 @@ public sealed partial class MainWindow
     // Cosas de la pareja que pasan cada frame: sus respuestas, refrescar su look y volver a "tú" si se cortó.
     private void PartnerFrame()
     {
-        while (link.TryTakeResult(out var result)) lastResult = (result.Text, result.IsError, null);
+        while (link.TryTakeResult(out var result)) lastResult = (result.Text, result.IsError, null, result.IsWarning);
 
         if (dressPartner && !link.Ready)
         {

@@ -62,4 +62,44 @@ public class ToastLaneTests
         lane.Update(0, 0, T0.AddSeconds(1));
         Assert.False(lane.Visible);
     }
+
+    [Fact]
+    public void A_cancelled_batch_says_so_instead_of_done()
+    {
+        var lane = new ToastLane("Receiving", "Received.");
+        lane.Update(4, 400, T0);
+        lane.MarkCancelled(T0.AddSeconds(1));
+        lane.Update(2, 200, T0.AddSeconds(1.1));   // los archivos a medias tardan un momento en parar
+        lane.Update(0, 0, T0.AddSeconds(1.2));
+        Assert.True(lane.Visible);
+        Assert.True(lane.Done);
+        Assert.True(lane.Cancelled);
+        Assert.Equal("Cancelled.", lane.Text);
+
+        lane.Update(0, 0, T0.AddSeconds(1 + ToastLane.DoneSeconds));
+        Assert.False(lane.Visible);
+    }
+
+    [Fact]
+    public void A_new_batch_after_cancelling_is_shown_as_usual()
+    {
+        var lane = new ToastLane("Receiving", "Received.");
+        lane.Update(4, 400, T0);
+        lane.MarkCancelled(T0.AddSeconds(1));
+        lane.Update(0, 0, T0.AddSeconds(1.2));
+        lane.Update(2, 200, T0.AddSeconds(2));
+        Assert.False(lane.Cancelled);
+        Assert.False(lane.Done);
+        lane.Update(0, 0, T0.AddSeconds(3));
+        Assert.Equal("Received.", lane.Text);
+        Assert.False(lane.Cancelled);
+    }
+
+    [Fact]
+    public void Cancelling_with_nothing_on_its_way_shows_nothing()
+    {
+        var lane = new ToastLane("Receiving", "Received.");
+        lane.MarkCancelled(T0);
+        Assert.False(lane.Visible);
+    }
 }
